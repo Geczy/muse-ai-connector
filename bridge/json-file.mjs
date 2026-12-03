@@ -131,39 +131,39 @@ function staleLock(lockFile) {
 function acquireFileLock(lockFile) {
   const payload = JSON.stringify({ pid: process.pid, at: new Date().toISOString() });
   const deadline = Date.now() + LOCK_WAIT_MS;
-  for (;;) {
-    // tmp + link, so the lock file never exists empty: a waiter that sees
-    // it always reads a complete {pid, at} and cannot steal a live lock.
-    const tmp = `${lockFile}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-    let acquired = false;
+  // Publish a complete lock with an atomic link. Reuse its candidate while
+  // waiting instead of creating and deleting a file on every failed attempt.
+  const tmp = `${lockFile}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(tmp, payload);
+    for (;;) {
+      try {
+        fs.linkSync(tmp, lockFile);
+        return;
+      } catch (err) {
+        if (err?.code !== "EEXIST") throw err;
+      }
+      if (staleLock(lockFile)) {
+        try {
+          fs.unlinkSync(lockFile);
+        } catch {
+          /* another waiter removed it */
+        }
+        continue;
+      }
+      if (Date.now() >= deadline) {
+        const e = new Error(`Timed out waiting for ${lockFile}`);
+        e.code = "json_file_locked";
+        throw e;
+      }
+      sleepSync(10 + Math.floor(Math.random() * 20));
+    }
+  } finally {
     try {
-      fs.writeFileSync(tmp, payload);
-      fs.linkSync(tmp, lockFile);
-      acquired = true;
-    } catch (err) {
-      if (err?.code !== "EEXIST") throw err;
-    } finally {
-      try {
-        fs.unlinkSync(tmp);
-      } catch {
-        /* tmp already gone */
-      }
+      fs.unlinkSync(tmp);
+    } catch {
+      /* tmp already gone */
     }
-    if (acquired) return;
-    if (staleLock(lockFile)) {
-      try {
-        fs.unlinkSync(lockFile);
-      } catch {
-        /* another waiter removed it */
-      }
-      continue;
-    }
-    if (Date.now() >= deadline) {
-      const e = new Error(`Timed out waiting for ${lockFile}`);
-      e.code = "json_file_locked";
-      throw e;
-    }
-    sleepSync(10 + Math.floor(Math.random() * 20));
   }
 }
 
