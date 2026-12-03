@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,7 @@ import {
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "musebridge.mjs");
 
 async function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-sync-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-sync-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {
@@ -30,6 +31,8 @@ async function withHome(fn) {
   }
 }
 
+// The fake `ssh` on PATH is a #!/bin/bash script; Windows cannot execFile a shebang script.
+const NEEDS_SHEBANG_SSH = { skip: process.platform === "win32" && "fake ssh is a shebang script (POSIX-only)" };
 const SECRET = "SECRET-VALUE-1";
 const cookie = { name: "sid", value: SECRET, domain: ".muse.ai", path: "/" };
 
@@ -53,7 +56,8 @@ test("targets add dedupes and stores sync.json with mode 0600, remove drops one"
     addTarget("ovh-main");
     addTarget("mini");
     assert.deepEqual(listTargets(), [{ name: "ovh-main" }, { name: "mini" }]);
-    assert.equal(fs.statSync(syncTargetsPath()).mode & 0o777, 0o600);
+    // POSIX permission bits do not exist on Windows (stat reports 0o666 there).
+    if (process.platform !== "win32") assert.equal(fs.statSync(syncTargetsPath()).mode & 0o777, 0o600);
     removeTarget("ovh-main");
     assert.deepEqual(listTargets(), [{ name: "mini" }]);
   }));
@@ -161,7 +165,8 @@ test("accounts import reads cookies from stdin, writes mode 0600, registers sign
     assert.ok(!res.stdout.includes(SECRET));
     assert.ok(!res.stderr.includes(SECRET));
     const file = path.join(home, "accounts", "acc-b", "cookies.json");
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    // POSIX permission bits do not exist on Windows (stat reports 0o666 there).
+    if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), [cookie]);
     const registry = JSON.parse(fs.readFileSync(path.join(home, "accounts.json"), "utf8"));
     const entry = registry.accounts.find((a) => a.id === "acc-b");
@@ -179,10 +184,10 @@ test("accounts import rejects junk on stdin", () =>
     assert.ok(!fs.existsSync(path.join(home, "accounts", "acc-b", "cookies.json")));
   }));
 
-test("a successful accounts refresh pushes the cookies to the configured target", () =>
+test("a successful accounts refresh pushes the cookies to the configured target", NEEDS_SHEBANG_SSH, () =>
   withHome(async (home) => {
     addTarget("fakehost");
-    const bin = fs.mkdtempSync("/tmp/muse-sync-bin-");
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "muse-sync-bin-"));
     const log = path.join(bin, "ssh.log");
     fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/bash\necho "$@" >> "${log}"\ncat > "${log}.stdin"\n`);
     fs.chmodSync(path.join(bin, "ssh"), 0o755);
@@ -193,7 +198,7 @@ test("a successful accounts refresh pushes the cookies to the configured target"
       close: async () => {},
     };
     const prevPath = process.env.PATH;
-    process.env.PATH = `${bin}:${prevPath}`;
+    process.env.PATH = `${bin}${path.delimiter}${prevPath}`;
     try {
       await cmdAccountsRefresh(["acc1"], { openSession: async () => session });
     } finally {

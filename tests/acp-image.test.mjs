@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -48,7 +49,7 @@ function startAgent(env) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-image-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-image-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -77,7 +78,7 @@ const prompt = (agent, sessionId, text) =>
 
 test("muse-image sends a prefixed prompt without the tools intro and returns an image block", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-acp-image-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-image-ws-"));
   const sent = path.join(home, "sent.jsonl");
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_SENT: sent });
   try {
@@ -109,7 +110,7 @@ test("muse-spark still sends the tools intro on the first message", async () => 
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_SENT: sent });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     await prompt(agent, created.sessionId, "hello");
     const sentLines = fs.readFileSync(sent, "utf8").trim().split("\n").map((l) => JSON.parse(l).text);
     assert.match(sentLines[0], /muse-tool/);

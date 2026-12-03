@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -16,7 +17,7 @@ import {
 } from "../bridge/accounts.mjs";
 
 function withHome(fn, { maxParallelEnv } = {}) {
-  const dir = fs.mkdtempSync("/tmp/muse-slots-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-slots-"));
   const prevHome = process.env.MUSE_BRIDGE_HOME;
   const prevMax = process.env.MUSE_MAX_PARALLEL;
   process.env.MUSE_BRIDGE_HOME = dir;

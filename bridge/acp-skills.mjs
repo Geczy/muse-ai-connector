@@ -11,7 +11,7 @@ export function skillDirs(cwd) {
   const env = process.env.MUSE_SKILL_DIRS;
   if (env && env.trim()) {
     return env
-      .split(":")
+      .split(path.delimiter)
       .map((d) => d.trim())
       .filter(Boolean)
       .map((d) => path.resolve(cwd, d));

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-process.env.MUSE_BRIDGE_HOME ??= fs.mkdtempSync("/tmp/muse-native-import-");
+process.env.MUSE_BRIDGE_HOME ??= fs.mkdtempSync(path.join(os.tmpdir(), "muse-native-import-"));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const agentPath = path.join(here, "..", "bin", "muse-acp.mjs");
@@ -57,7 +58,7 @@ function chunkText(updates, kind = "agent_message_chunk") {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-native-test-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-native-test-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -105,7 +106,7 @@ test("empty native-tool messages are waited through; the late reply ends the tur
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_SENT: sent, MUSE_BRIDGE_FAKE_SCRIPT: script });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     const result = await agent.request("session/prompt", {
       sessionId: created.sessionId,
       prompt: [{ type: "text", text: "search the web" }],
@@ -132,7 +133,7 @@ test("idle timeout after only empty replies ends the turn with a continue hint",
   });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     const result = await agent.request("session/prompt", {
       sessionId: created.sessionId,
       prompt: [{ type: "text", text: "search the web" }],
@@ -153,7 +154,7 @@ test("a non-empty reply without a muse-tool block still draws the nudge", async 
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_SENT: sent, MUSE_BRIDGE_FAKE_SCRIPT: script });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     const result = await agent.request("session/prompt", {
       sessionId: created.sessionId,
       prompt: [{ type: "text", text: "fix it" }],

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,7 +23,7 @@ function runCli(args, env = {}) {
 }
 
 test("accounts login nope with empty home exits 2 and names the unknown account", async () => {
-  const home = fs.mkdtempSync("/tmp/muse-relogin-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-relogin-"));
   const r = await runCli(["accounts", "login", "nope"], { MUSE_BRIDGE_HOME: home });
   assert.doesNotMatch(r.stderr, /Usage: musebridge accounts list\|add/);
   assert.equal(r.status, 2);
@@ -30,7 +31,7 @@ test("accounts login nope with empty home exits 2 and names the unknown account"
 });
 
 test("musebridge --help lists accounts login <id>", async () => {
-  const home = fs.mkdtempSync("/tmp/muse-relogin-help-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-relogin-help-"));
   const r = await runCli(["--help"], { MUSE_BRIDGE_HOME: home });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /accounts login <id>/);

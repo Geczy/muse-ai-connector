@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -56,7 +57,7 @@ function chunkText(updates) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-prompt-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-prompt-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -184,7 +185,7 @@ test("first Muse message carries kept BB rules after the intro; repeats only whe
       .map((l) => JSON.parse(l).text);
   try {
     await agent.request("initialize", { protocolVersion: 1 });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     const run = (text) => agent.request("session/prompt", { sessionId: created.sessionId, prompt: [{ type: "text", text }] });
     await run(`${sys("PROJECT-RULE-7: stay in tmp/")}first task`);
     await run(`${sys("PROJECT-RULE-7: stay in tmp/")}second task`);
@@ -210,7 +211,7 @@ test("a prompt of only BB system text is answered with a note and Muse is not to
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home });
   try {
     await agent.request("initialize", { protocolVersion: 1 });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     const result = await agent.request("session/prompt", {
       sessionId: created.sessionId,
       prompt: [

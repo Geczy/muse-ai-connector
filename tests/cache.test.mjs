@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -102,9 +103,10 @@ test("parseChatList returns session fields newest updatedAt first", () => {
 
 test("profileDir uses MUSE_BRIDGE_HOME when set", () => {
   const prev = process.env.MUSE_BRIDGE_HOME;
-  process.env.MUSE_BRIDGE_HOME = "/tmp/muse-bridge-home-test";
+  const home = path.join(os.tmpdir(), "muse-bridge-home-test");
+  process.env.MUSE_BRIDGE_HOME = home;
   try {
-    assert.equal(profileDir("acc1"), "/tmp/muse-bridge-home-test/profiles/acc1");
+    assert.equal(profileDir("acc1"), path.join(home, "profiles", "acc1"));
   } finally {
     if (prev === undefined) delete process.env.MUSE_BRIDGE_HOME;
     else process.env.MUSE_BRIDGE_HOME = prev;

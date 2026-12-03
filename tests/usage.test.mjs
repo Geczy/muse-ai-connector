@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -26,7 +27,7 @@ function rscFetch(text) {
 }
 
 function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-usage-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-usage-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {
@@ -128,7 +129,7 @@ test("accounts usage --json prints {accounts:[{id,label,status,usage,error}]}", 
 });
 
 test("musebridge accounts usage --json on an empty registry prints accounts:[]", async () => {
-  const home = fs.mkdtempSync("/tmp/muse-usage-cli-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-usage-cli-"));
   const { stdout, stderr } = await new Promise((resolve, reject) => {
     execFile(
       process.execPath,

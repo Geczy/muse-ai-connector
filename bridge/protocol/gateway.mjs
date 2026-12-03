@@ -191,7 +191,13 @@ function contextFromFlightText(text) {
   ];
   const withAuth = candidates.filter((obj) => pick(obj, "authToken", "auth_token"));
   const withBoth = withAuth.filter((obj) => pick(obj, "gatewayUrl", "gateway_url"));
-  return withBoth[0] ?? withAuth[0] ?? null;
+  const withGateway = candidates.filter((obj) => pick(obj, "gatewayUrl", "gateway_url"));
+  return [...new Set([...withBoth, ...withAuth, ...withGateway])];
+}
+
+// window.__HATCH_GATEWAY_INIT__ carries the token but no vmId; its gateway host is the VM id.
+function vmIdFromGateway(url) {
+  return /^wss:\/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.metaaivm\.com/i.exec(url ?? "")?.[1];
 }
 
 function pickVm(ctx) {
@@ -204,28 +210,27 @@ function pickVm(ctx) {
 
 /**
  * @param {string} html
- * @returns {{ vmId: string, vmName?: string, gatewayUrl: string, authToken: string, notaryToken?: string, backendAuthStatus?: string } | null}
+ * @returns {{ vmId: string, vmName?: string, gatewayUrl: string, authToken?: string, notaryToken?: string, backendAuthStatus?: string } | null}
  */
 export function parseBootstrapFromHtml(html) {
   if (!html) return null;
   const chunks = flightChunks(html);
   const text = chunks.length > 0 ? chunks.join("\n") : String(html).replace(/\\"/g, '"');
-  const ctx = contextFromFlightText(text);
-  if (!ctx || typeof ctx !== "object") return null;
-  const authToken = pick(ctx, "authToken", "auth_token");
-  if (!authToken) return null;
-  const vm = pickVm(ctx);
-  const vmId = vm?.vmId ?? pick(ctx, "vmId", "vm_id");
-  const gatewayUrl = pick(ctx, "gatewayUrl", "gateway_url") ?? vm?.gatewayUrl;
-  if (!vmId || !gatewayUrl) return null;
-  return {
-    vmId,
-    vmName: ctx.vmName ?? vm?.vmName,
-    gatewayUrl,
-    authToken,
-    notaryToken: pick(ctx, "noiseNotaryToken", "notary_token", "notaryToken"),
-    backendAuthStatus: ctx.backendAuthStatus,
-  };
+  for (const ctx of contextFromFlightText(text)) {
+    const vm = pickVm(ctx);
+    const gatewayUrl = pick(ctx, "gatewayUrl", "gateway_url") ?? vm?.gatewayUrl;
+    const vmId = vm?.vmId ?? pick(ctx, "vmId", "vm_id") ?? vmIdFromGateway(gatewayUrl);
+    if (!vmId || !gatewayUrl) continue;
+    return {
+      vmId,
+      vmName: ctx.vmName ?? vm?.vmName,
+      gatewayUrl,
+      authToken: pick(ctx, "authToken", "auth_token"),
+      notaryToken: pick(ctx, "noiseNotaryToken", "notary_token", "notaryToken"),
+      backendAuthStatus: ctx.backendAuthStatus,
+    };
+  }
+  return null;
 }
 
 function cookieHdr(cookies) {
@@ -250,14 +255,15 @@ function apiHeaders(cookies) {
   return headers;
 }
 
-function assignmentFromToken(payload) {
+function assignmentFromToken(payload, pageCtx) {
   const ctx = payload?.gatewayContext ?? payload?.context ?? payload;
-  const vmId = pick(ctx, "vmId", "vm_id") ?? pick(ctx?.vmAssignment, "vmId", "vm_id");
-  const gatewayUrl = pick(ctx, "gatewayUrl", "gateway_url") ?? DEFAULT_WS;
-  const authToken = pick(ctx, "authToken", "auth_token");
-  const notaryToken = pick(ctx, "noiseNotaryToken", "notary_token", "notaryToken");
+  const vmId = pick(ctx, "vmId", "vm_id") ?? pick(ctx?.vmAssignment, "vmId", "vm_id") ?? pageCtx?.vmId;
+  const gatewayUrl = pick(ctx, "gatewayUrl", "gateway_url") ?? pageCtx?.gatewayUrl ?? DEFAULT_WS;
+  const authToken = pick(ctx, "token", "authToken", "auth_token");
+  const notaryToken = pick(ctx, "notary_token", "noiseNotaryToken", "notaryToken");
+  const vmName = pick(ctx, "vmName", "vm_name") ?? pageCtx?.vmName;
   if (!vmId || !authToken) return null;
-  return { vmId, gatewayUrl, authToken, notaryToken, vmName: pick(ctx, "vmName", "vm_name") };
+  return { vmId, gatewayUrl, authToken, notaryToken, vmName };
 }
 
 async function postApi(fetchImpl, path, cookies, body) {
@@ -282,13 +288,21 @@ export async function bootstrapHttps({ cookies, fetchImpl = globalThis.fetch } =
   if (pageRes.status === 401 || pageRes.status === 403) throw authError(pageRes.status);
   const html = await pageRes.text();
   let ctx = parseBootstrapFromHtml(html);
-  if (ctx?.backendAuthStatus && ctx.backendAuthStatus !== "authenticated") {
+  const authStatus = ctx?.backendAuthStatus;
+  if (authStatus && /unauth|signed.?out|logged.?out|anonymous/i.test(authStatus)) {
     throw authError(403);
   }
 
-  if (!ctx?.authToken) {
-    const tokenRes = await postApi(fetchImpl, "/api/hatch/token", cookies, {});
-    ctx = assignmentFromToken(jsonOrThrow(tokenRes, await readJson(tokenRes)));
+  if (!ctx?.authToken || (authStatus != null && authStatus !== "authenticated")) {
+    const tokenBody = ctx
+      ? {
+          vmAddress: ctx.gatewayUrl ?? `wss://${ctx.vmId}.metaaivm.com/`,
+          vmName: ctx.vmName ?? ctx.vmId,
+          force_refresh: true,
+        }
+      : {};
+    const tokenRes = await postApi(fetchImpl, "/api/hatch/token", cookies, tokenBody);
+    ctx = assignmentFromToken(jsonOrThrow(tokenRes, await readJson(tokenRes)), ctx);
   }
 
   if (!ctx?.vmId || !ctx?.authToken) {
@@ -597,7 +611,10 @@ async function openSocket(url, socketFactory) {
     const [sendCipher, recvCipher] = await handshake(ws);
     return openTunnel(ws, sendCipher, recvCipher);
   } catch (err) {
-    ws.addEventListener("error", () => {});
+    // ws emits "closed before the connection was established" as an 'error' when a
+    // CONNECTING socket is closed; without a listener that crashes the process.
+    ws.on?.("error", () => {});
+    ws.addEventListener?.("error", () => {});
     try {
       ws.close();
     } catch {

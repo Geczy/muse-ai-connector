@@ -15,13 +15,15 @@ import {
   setStatus,
   touch,
 } from "../bridge/accounts.mjs";
+import { isAuthRefused, isDeadAccountError, nextAfterDeadAccount } from "../bridge/account-health.mjs";
 import { cookiesPath, loadCookies, saveCookies } from "../bridge/cookies.mjs";
 import { updateJson } from "../bridge/json-file.mjs";
 import { bridgeHome, profileDir } from "../bridge/paths.mjs";
 import { loadAttachmentFromPath } from "../bridge/acp-prompt.mjs";
 import { extractImages, imagePrompt, saveImages } from "../bridge/images.mjs";
 import { openTransport, resolveTransport } from "../bridge/protocol/api.mjs";
-import { chromeExecutable, openSession } from "../bridge/session.mjs";
+import { findBrowser, missingBrowserMessage } from "../bridge/browser.mjs";
+import { openSession } from "../bridge/session.mjs";
 import { addTarget, listTargets, removeTarget, syncAccount, syncAll, syncIfTargets } from "../bridge/sync.mjs";
 import {
   autoLoginAccount,
@@ -34,7 +36,7 @@ import { fetchAccountUsage } from "../bridge/usage.mjs";
 const HELP = `Usage: musebridge <command>
 
 Commands:
-  doctor [--account <id>]   Check Chrome, the profile directory, and sign-in
+  doctor [--account <id>]   Check the browser, the profile directory, and sign-in
   chats [--account <id>] [--transport api|browser] [--json]
                             List side chats
   history [--account <id>] [--transport api|browser] <chatId> [--json]
@@ -59,7 +61,7 @@ Commands:
   accounts check [<id>]     Refresh signed-in status
   accounts usage [<id>] [--json]
                             Show plan usage for every account or one account
-  accounts refresh <id>     Export cookies from the signed-in Chrome profile
+  accounts refresh <id>     Export cookies from the signed-in browser profile
   accounts import [<id>] [--label <label>]
                             Import a cookies JSON array or an export object from stdin
   accounts export <id> --json
@@ -218,14 +220,14 @@ async function requireSignedIn(session, accountId) {
 
 async function cmdDoctor(args) {
   const accountId = resolveAccountId(takeOption(args, "--account"));
-  const chrome = chromeExecutable();
+  const browser = findBrowser();
   const profile = profileDir(accountId);
   const profileExists = fs.existsSync(profile);
-  process.stdout.write(`Chrome: ${chrome ? `found (${chrome})` : "not found"}\n`);
+  process.stdout.write(`Browser: ${browser ? `${browser.name} (${browser.path})` : "not found"}\n`);
   process.stdout.write(`Account: ${accountId}\n`);
   process.stdout.write(`Profile: ${profileExists ? `exists (${profile})` : `missing (${profile})`}\n`);
-  if (!chrome) {
-    process.stderr.write("Google Chrome is required (channel chrome).\n");
+  if (!browser) {
+    process.stderr.write(`${missingBrowserMessage()}\n`);
     process.exit(1);
   }
   await withSession({ accountId, headless: true }, async (session) => {
@@ -277,7 +279,11 @@ async function cmdHistory(args) {
   });
 }
 
-function openFakeImageTransport() {
+function openFakeImageTransport(accountId) {
+  // Test hook: accounts listed here fail to open the way a dead Muse session does.
+  if (String(process.env.MUSE_BRIDGE_FAKE_DEAD ?? "").split(",").includes(accountId)) {
+    throw Object.assign(new Error("Muse bootstrap failed (400)"), { status: 400 });
+  }
   const histPath = process.env.MUSE_BRIDGE_FAKE_HISTORY;
   const mediaPath = process.env.MUSE_BRIDGE_FAKE_MEDIA;
   const sentPath = process.env.MUSE_BRIDGE_FAKE_SENT;
@@ -336,12 +342,36 @@ async function cmdImage(args) {
     process.stderr.write(`Bad --timeout value: ${timeoutSec}\n`);
     process.exit(1);
   }
-  const accountId = accountFlag || pickAccount().id;
+  let accountId = accountFlag || pickAccount().id;
+  const tried = new Set();
+  for (;;) {
+    try {
+      await imageOnAccount(accountId);
+      return;
+    } catch (err) {
+      // Without --account a dead account is taken out of rotation and the next one is used.
+      if (accountFlag || !isDeadAccountError(err)) throw err;
+      const next = nextAfterDeadAccount(accountId, err, tried);
+      process.stderr.write(`Muse account ${accountId} unusable (${err.message})${next ? `; switching to ${next.id}` : ""}\n`);
+      if (!next) throw err;
+      accountId = next.id;
+    }
+  }
+
+  async function imageOnAccount(accountId) {
   const release = acquire(accountId, { owner: "musebridge-image" });
   try {
     touch(accountId);
     const run = async (session) => {
-      await requireSignedIn(session, accountId);
+      if (accountFlag) {
+        await requireSignedIn(session, accountId);
+      } else {
+        if (!(await session.isSignedIn())) throw Object.assign(new Error("Muse refused the account"), { code: "auth_failed" });
+        setStatus(accountId, "signed_in");
+      }
+      if (!accountFlag && transport !== "browser" && typeof session.fetchMedia !== "function") {
+        throw Object.assign(new Error("Muse API refused the account"), { code: "auth_failed" });
+      }
       if (typeof session.fetchMedia !== "function") {
         process.stderr.write("Image download needs the API transport.\n");
         process.exit(1);
@@ -378,7 +408,7 @@ async function cmdImage(args) {
       for (const img of saved) process.stdout.write(`${img.path}\n`);
     };
     if (process.env.MUSE_BRIDGE_FAKE === "1") {
-      const session = openFakeImageTransport();
+      const session = openFakeImageTransport(accountId);
       try {
         await run(session);
       } finally {
@@ -389,6 +419,7 @@ async function cmdImage(args) {
     await withTransport({ accountId, transport, headless: true }, run);
   } finally {
     release();
+  }
   }
 }
 
@@ -552,19 +583,48 @@ async function cmdAccountsRemove(args) {
   process.stdout.write(`Removed ${id}${purge ? " (profile purged)" : ""}\n`);
 }
 
-async function cmdAccountsCheck(args) {
+/**
+ * Checks each account the way requests use it: with saved cookies on the API transport, a real
+ * bootstrap + gateway + ping (a Chrome profile can look signed in while the API session is dead).
+ * Without cookies, or on the browser transport, the Chrome profile is asked instead. Auth refused →
+ * signed_out; gateway dial refused → unknown; a transient failure leaves the status and prints `error`.
+ */
+export async function cmdAccountsCheck(args, deps = {}) {
   const id = args[0];
   const targets = id ? listAccounts().filter((a) => a.id === id) : listAccounts();
   if (id && targets.length === 0) {
     process.stderr.write(`Unknown account: ${id}\n`);
     process.exit(1);
   }
+  const createClient = deps.createMuseClient ?? (async (opts) => (await import("../bridge/protocol/api.mjs")).createMuseClient(opts));
+  const out = deps.stdout ?? process.stdout;
   for (const account of targets) {
-    await withSession({ accountId: account.id, headless: true }, async (session) => {
-      const signedIn = await session.isSignedIn();
-      setStatus(account.id, signedIn ? "signed_in" : "signed_out");
-      process.stdout.write(`${account.id}\t${signedIn ? "signed_in" : "signed_out"}\n`);
-    });
+    let signedIn;
+    if (resolveTransport({ env: process.env }) === "api" && fs.existsSync(cookiesPath(account.id))) {
+      let client;
+      try {
+        client = await createClient({ accountId: account.id });
+        signedIn = await client.isSignedIn();
+      } catch (err) {
+        if (!isDeadAccountError(err)) {
+          out.write(`${account.id}\terror\t${err?.message ?? err}\n`);
+          continue;
+        }
+        if (!isAuthRefused(err)) {
+          // Same rule as request rotation: a refused dial is `unknown`, used only when nothing else is free.
+          setStatus(account.id, "unknown");
+          out.write(`${account.id}\tunknown\t${err?.message ?? err}\n`);
+          continue;
+        }
+        signedIn = false;
+      } finally {
+        await client?.close?.().catch(() => {});
+      }
+    } else {
+      signedIn = await withSession({ accountId: account.id, headless: true }, (session) => session.isSignedIn());
+    }
+    setStatus(account.id, signedIn ? "signed_in" : "signed_out");
+    out.write(`${account.id}\t${signedIn ? "signed_in" : "signed_out"}\n`);
   }
 }
 
@@ -800,9 +860,24 @@ export async function cmdAccountsAutoLogin(args, deps = {}) {
   const runOne = deps.autoLoginAccount ?? autoLoginAccount;
   const loadCatalog = deps.loadCredentialsFromEnvCatalog ?? loadCredentialsFromEnvCatalog;
   const hubSync = deps.syncBbHubAccounts ?? syncBbHubAccounts;
+  const refreshProfile = deps.refreshProfileAccount ?? (async (accId) => {
+    const session = await openSession({ accountId: accId, headless: !headed });
+    try {
+      const ok = await session.isSignedIn();
+      setStatus(accId, ok ? "signed_in" : "signed_out");
+      if (!ok) return null;
+      const cookies = typeof session.exportCookies === "function" ? await session.exportCookies() : [];
+      saveCookies(accId, cookies);
+      await syncIfTargets(accId);
+      return { id: accId, email: accId, ok: true, status: "refreshed_profile", cookiesCount: cookies.length };
+    } finally {
+      await session.close();
+    }
+  });
 
   /** @type {Array<{ accountId?: string, email: string, password: string, imapHost?: string }>} */
   const jobs = [];
+  const profileResults = [];
 
   if (batchSource) {
     const raw = batchSource === "-" ? await readStdin() : fs.readFileSync(batchSource, "utf8");
@@ -843,6 +918,19 @@ export async function cmdAccountsAutoLogin(args, deps = {}) {
         });
       }
     } else {
+      const nonEmailAccounts = all.filter((a) => !a.label.includes("@"));
+      for (const acc of nonEmailAccounts) {
+        if (Number.isInteger(maxParallel) && maxParallel >= 1) setMaxParallel(acc.id, maxParallel);
+        try {
+          const refreshed = await refreshProfile(acc.id);
+          if (refreshed) {
+            profileResults.push(refreshed);
+            if (!asJson) process.stdout.write(`${refreshed.id}\t${refreshed.status}\t${refreshed.cookiesCount} cookies\n`);
+          }
+        } catch {
+          /* non-email profile could not be refreshed headlessly */
+        }
+      }
       const emailAccounts = all.filter((a) => a.label.includes("@"));
       const catalog = await loadCatalog(
         emailAccounts.map((a) => a.label),
@@ -868,14 +956,18 @@ export async function cmdAccountsAutoLogin(args, deps = {}) {
         });
       }
       if (jobs.length === 0) {
-        if (asJson) process.stdout.write(`${JSON.stringify({ accounts: [], syncedHub: false }, null, 2)}\n`);
-        else process.stdout.write("All email accounts are already signed in (use --force to re-login).\n");
+        let syncedHub = false;
+        if (profileResults.length > 0) {
+          syncedHub = Boolean(await hubSync());
+        }
+        if (asJson) process.stdout.write(`${JSON.stringify({ accounts: profileResults, syncedHub }, null, 2)}\n`);
+        else if (profileResults.length === 0) process.stdout.write("All email accounts are already signed in (use --force to re-login).\n");
         return;
       }
     }
   }
 
-  const results = [];
+  const results = [...profileResults];
   let failed = 0;
   for (const job of jobs) {
     if (!job.password) {

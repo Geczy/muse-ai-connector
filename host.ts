@@ -5,6 +5,8 @@ import path from "node:path";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
 import { z } from "zod";
+// @ts-ignore bridge/browser.mjs is plain ESM bundled into host.mjs; it has no .d.ts
+import { findBrowser, missingBrowserMessage } from "./bridge/browser.mjs";
 // @ts-ignore bridge/runtime-install.mjs is plain ESM bundled into host.mjs; it has no .d.ts
 import { installRuntime, runtimeStatus } from "./bridge/runtime-install.mjs";
 import { PLUGIN_VERSION } from "./version.js";
@@ -14,13 +16,9 @@ export { experimental_acpProviderBridge as experimental_providerBridge } from "@
 const HOME = os.homedir();
 const ADD_TIMEOUT_MS = 11 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 120_000;
+// One automatic sign-in: IMAP check, browser, the code mail (up to 90 s) and cookie export.
+const AUTO_LOGIN_TIMEOUT_MS = 6 * 60 * 1000;
 const LIST_TIMEOUT_MS = 15_000;
-
-const CHROME_CANDIDATES = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome-stable",
-  "/usr/bin/google-chrome",
-];
 
 const accountRow = z.object({
   id: z.string(),
@@ -72,6 +70,7 @@ const hostStatus = z.object({
   platform: z.string(),
   chromeFound: z.boolean(),
   chromePath: z.string().nullable(),
+  browserName: z.string().nullable().optional(),
   bridgeFound: z.boolean(),
   bridgeVersion: z.string().nullable(),
   agentFound: z.boolean(),
@@ -81,10 +80,13 @@ const hostStatus = z.object({
 });
 export type HostStatus = z.infer<typeof hostStatus>;
 
+const autoLoginResult = z.object({ ok: z.boolean(), status: z.string().nullable(), error: z.string().nullable() });
+
 const hostContract = defineRpcContract({
   status: { input: z.object({}).strict(), output: hostStatus, experimental_retryable: true },
   addAccount: { input: z.object({ label: z.string() }).strict(), output: hostStatus },
   reloginAccount: { input: z.object({ id: z.string() }).strict(), output: hostStatus },
+  autoLogin: { input: z.object({ id: z.string() }).strict(), output: autoLoginResult },
   checkAccounts: { input: z.object({ id: z.string().optional() }).strict(), output: hostStatus },
   removeAccount: { input: z.object({ id: z.string(), purge: z.boolean() }).strict(), output: hostStatus },
   installRuntime: { input: z.object({}).strict(), output: hostStatus },
@@ -133,10 +135,6 @@ function findCommand(name: string): string | null {
     }
   }
   return null;
-}
-
-function chromePath(): string | null {
-  return CHROME_CANDIDATES.find((p) => fs.existsSync(p)) ?? null;
 }
 
 function stderrTail(text: string, n = 8): string {
@@ -204,14 +202,15 @@ async function runBridge(args: string[], timeout: number, stdin?: string): Promi
 
 async function readStatus(extraProblems: string[] = []): Promise<HostStatus> {
   const problems = [...extraProblems];
-  const chrome = chromePath();
+  const browser: { name: string; path: string } | null = findBrowser();
   const bin = findCommand("musebridge");
   const agent = findCommand("muse-acp");
   const rt = runtimeInfo();
   const out: HostStatus = {
     platform: process.platform,
-    chromeFound: chrome !== null,
-    chromePath: chrome,
+    chromeFound: browser !== null,
+    chromePath: browser?.path ?? null,
+    browserName: browser?.name ?? null,
     bridgeFound: bin !== null,
     bridgeVersion: bin ? (rt.dev ? "dev" : (rt.version ?? PLUGIN_VERSION)) : null,
     agentFound: agent !== null,
@@ -220,7 +219,7 @@ async function readStatus(extraProblems: string[] = []): Promise<HostStatus> {
     problems,
   };
   if (process.platform === "win32") problems.push("Muse runtime self-install is not supported on Windows.");
-  if (!chrome) problems.push("Google Chrome is required (channel chrome).");
+  if (!browser) problems.push(missingBrowserMessage());
   if (!bin) {
     problems.push("musebridge is not on PATH of the BB host daemon.");
     return out;
@@ -269,6 +268,24 @@ export default experimental_defineHostEntry({
     async reloginAccount({ id }) {
       const result = await runBridge(["accounts", "login", id], ADD_TIMEOUT_MS);
       return readStatus(failNote(result, "musebridge accounts login failed."));
+    },
+    async autoLogin({ id }) {
+      // Password from BB Env Catalog (`bb` reaches the hub through BB_DATA_DIR of the daemon).
+      const result = await runBridge(["accounts", "auto-login", id, "--json"], AUTO_LOGIN_TIMEOUT_MS);
+      try {
+        const parsed = JSON.parse(result.stdout) as { accounts?: Array<{ id?: unknown; ok?: unknown; status?: unknown; error?: unknown }> };
+        const row = parsed.accounts?.find((r) => r.id === id) ?? parsed.accounts?.[0];
+        if (row) {
+          return {
+            ok: row.ok === true,
+            status: typeof row.status === "string" ? row.status : null,
+            error: typeof row.error === "string" ? row.error : null,
+          };
+        }
+      } catch {
+        /* not JSON: report stderr below */
+      }
+      return { ok: false, status: null, error: stderrTail(result.stderr) || "musebridge accounts auto-login failed." };
     },
     async checkAccounts({ id }) {
       const args = id ? ["accounts", "check", id] : ["accounts", "check"];

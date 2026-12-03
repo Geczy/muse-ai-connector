@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ const cli = path.join(here, "..", "bin", "musebridge.mjs");
 const fixture = path.join(here, "fixtures", "history-image.json");
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-cli-image-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-cli-image-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -38,7 +39,7 @@ function seedHome() {
 
 test("musebridge image --format 16:9 --json sends the prefixed prompt, writes bytes, prints JSON", async () => {
   const home = seedHome();
-  const out = fs.mkdtempSync("/tmp/muse-cli-image-out-");
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "muse-cli-image-out-"));
   const sent = path.join(home, "sent.jsonl");
   const media = path.join(home, "pic.webp");
   fs.writeFileSync(media, Buffer.from("WEBPFAKE"));
@@ -75,7 +76,7 @@ test("musebridge image --format 16:9 --json sends the prefixed prompt, writes by
 
 test("musebridge image exits non-zero when the reply has no picture", async () => {
   const home = seedHome();
-  const out = fs.mkdtempSync("/tmp/muse-cli-image-empty-");
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "muse-cli-image-empty-"));
   const emptyHist = path.join(home, "empty-history.json");
   fs.writeFileSync(emptyHist, JSON.stringify({ ok: true, result: { chat_events: [] } }));
   const err = await execFileP(process.execPath, [cli, "image", "--json", "--out", out, "a red fox"], {

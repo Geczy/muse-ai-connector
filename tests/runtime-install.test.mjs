@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { devOverride, installRuntime, runtimeStatus } from "../bridge/runtime-install.mjs";
 
 function tmpdir(prefix) {
-  return fs.mkdtempSync(path.join("/tmp", prefix));
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
 function makeSource(marker = "No accounts") {
@@ -43,7 +44,20 @@ function cleanEnv(extra = {}) {
 
 const NPM_ARGS = ["install", "--omit=dev", "--no-audit", "--no-fund"];
 
-test("installRuntime from dir: builds runtime/<v>, current link and working shims", async () => {
+// The runtime is /bin/sh shims plus a `current` symlink; installRuntime refuses Windows
+// by design (host.ts reports "not supported on Windows"), covered by the win32 test below.
+const POSIX_ONLY = { skip: process.platform === "win32" && "Muse runtime self-install is POSIX-only" };
+
+test("installRuntime refuses Windows and leaves the home untouched", { skip: process.platform !== "win32" && "Windows-only" }, async () => {
+  const home = tmpdir("muse-rt-home-");
+  const calls = [];
+  const res = await installRuntime({ version: "1.2.3", home, source: `dir:${makeSource()}`, run: fakeRun(calls) });
+  assert.deepEqual(res, { ok: false, version: "1.2.3", path: null, error: "Windows is not supported" });
+  assert.equal(calls.length, 0);
+  assert.ok(!fs.existsSync(path.join(home, ".muse-bridge")));
+});
+
+test("installRuntime from dir: builds runtime/<v>, current link and working shims", POSIX_ONLY, async () => {
   const home = tmpdir("muse-rt-home-");
   const src = makeSource();
   const calls = [];
@@ -69,7 +83,7 @@ test("installRuntime from dir: builds runtime/<v>, current link and working shim
   assert.equal(st.dev, null);
 });
 
-test("reinstall of the same version is a no-op", async () => {
+test("reinstall of the same version is a no-op", POSIX_ONLY, async () => {
   const home = tmpdir("muse-rt-home-");
   const src = makeSource();
   const calls = [];
@@ -83,7 +97,7 @@ test("reinstall of the same version is a no-op", async () => {
   assert.ok(fs.existsSync(marker));
 });
 
-test("a failing npm install returns ok:false, leaves no build dir and keeps the old runtime", async () => {
+test("a failing npm install returns ok:false, leaves no build dir and keeps the old runtime", POSIX_ONLY, async () => {
   const home = tmpdir("muse-rt-home-");
   const src = makeSource();
   const ok = await installRuntime({ version: "1.0.0", home, source: `dir:${src}`, run: fakeRun([]) });
@@ -100,7 +114,7 @@ test("a failing npm install returns ok:false, leaves no build dir and keeps the 
   assert.equal(runtimeStatus({ home }).version, "1.0.0");
 });
 
-test("only the last 2 versions are kept", async () => {
+test("only the last 2 versions are kept", POSIX_ONLY, async () => {
   const home = tmpdir("muse-rt-home-");
   const src = makeSource();
   const rtDir = path.join(home, ".muse-bridge", "runtime");
@@ -119,7 +133,7 @@ test("only the last 2 versions are kept", async () => {
   );
 });
 
-test("a .dev file points the shims at the given checkout", async () => {
+test("a .dev file points the shims at the given checkout", POSIX_ONLY, async () => {
   const home = tmpdir("muse-rt-home-");
   const src = makeSource();
   const res = await installRuntime({ version: "1.0.0", home, source: `dir:${src}`, run: fakeRun([]) });
@@ -132,7 +146,7 @@ test("a .dev file points the shims at the given checkout", async () => {
   assert.equal(devOverride(home, cleanEnv()), dev);
 });
 
-test("MUSE_RUNTIME_DEV points the shims at the given checkout", async () => {
+test("MUSE_RUNTIME_DEV points the shims at the given checkout", POSIX_ONLY, async () => {
   const home = tmpdir("muse-rt-home-");
   const src = makeSource();
   const res = await installRuntime({ version: "1.0.0", home, source: `dir:${src}`, run: fakeRun([]) });

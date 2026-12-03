@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-process.env.MUSE_BRIDGE_HOME = fs.mkdtempSync(path.join("/tmp", "muse-ui-scroll-"));
+process.env.MUSE_BRIDGE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ui-scroll-"));
 const { collectMergedUsage, USAGE_TIMEOUT_MS } = await import("../server.ts");
 const css = fs.readFileSync(path.join(root, "app.css"), "utf8");
 const appSrc = fs.readFileSync(path.join(root, "app.tsx"), "utf8");

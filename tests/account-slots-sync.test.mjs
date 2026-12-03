@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,7 @@ const cli = path.join(root, "bin", "musebridge.mjs");
 const cookie = { name: "sid", value: "slot-sync", domain: ".muse.ai", path: "/" };
 
 function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-slots-sync-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-slots-sync-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {

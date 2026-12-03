@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -60,7 +61,7 @@ test("extractImages finds the generated webp in the real history fixture", () =>
 });
 
 test("saveImages writes fetched bytes under the output dir", async () => {
-  const dir = fs.mkdtempSync("/tmp/muse-save-images.");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-save-images."));
   const mediaPath = "workspace/imagine_media/fox.webp";
   const client = {
     async fetchMedia(p) {
