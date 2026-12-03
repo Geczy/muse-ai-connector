@@ -16,6 +16,8 @@ export { experimental_acpProviderBridge as experimental_providerBridge } from "@
 const HOME = os.homedir();
 const ADD_TIMEOUT_MS = 11 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 120_000;
+// One automatic sign-in: IMAP check, browser, the code mail (up to 90 s) and cookie export.
+const AUTO_LOGIN_TIMEOUT_MS = 6 * 60 * 1000;
 const LIST_TIMEOUT_MS = 15_000;
 
 const accountRow = z.object({
@@ -78,10 +80,13 @@ const hostStatus = z.object({
 });
 export type HostStatus = z.infer<typeof hostStatus>;
 
+const autoLoginResult = z.object({ ok: z.boolean(), status: z.string().nullable(), error: z.string().nullable() });
+
 const hostContract = defineRpcContract({
   status: { input: z.object({}).strict(), output: hostStatus, experimental_retryable: true },
   addAccount: { input: z.object({ label: z.string() }).strict(), output: hostStatus },
   reloginAccount: { input: z.object({ id: z.string() }).strict(), output: hostStatus },
+  autoLogin: { input: z.object({ id: z.string() }).strict(), output: autoLoginResult },
   checkAccounts: { input: z.object({ id: z.string().optional() }).strict(), output: hostStatus },
   removeAccount: { input: z.object({ id: z.string(), purge: z.boolean() }).strict(), output: hostStatus },
   installRuntime: { input: z.object({}).strict(), output: hostStatus },
@@ -263,6 +268,24 @@ export default experimental_defineHostEntry({
     async reloginAccount({ id }) {
       const result = await runBridge(["accounts", "login", id], ADD_TIMEOUT_MS);
       return readStatus(failNote(result, "musebridge accounts login failed."));
+    },
+    async autoLogin({ id }) {
+      // Password from BB Env Catalog (`bb` reaches the hub through BB_DATA_DIR of the daemon).
+      const result = await runBridge(["accounts", "auto-login", id, "--json"], AUTO_LOGIN_TIMEOUT_MS);
+      try {
+        const parsed = JSON.parse(result.stdout) as { accounts?: Array<{ id?: unknown; ok?: unknown; status?: unknown; error?: unknown }> };
+        const row = parsed.accounts?.find((r) => r.id === id) ?? parsed.accounts?.[0];
+        if (row) {
+          return {
+            ok: row.ok === true,
+            status: typeof row.status === "string" ? row.status : null,
+            error: typeof row.error === "string" ? row.error : null,
+          };
+        }
+      } catch {
+        /* not JSON: report stderr below */
+      }
+      return { ok: false, status: null, error: stderrTail(result.stderr) || "musebridge accounts auto-login failed." };
     },
     async checkAccounts({ id }) {
       const args = id ? ["accounts", "check", id] : ["accounts", "check"];

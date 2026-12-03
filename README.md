@@ -118,6 +118,14 @@ logged; during account sync they travel host → hub memory → host and are nev
   a Meta checkpoint.
 - **Machines outside BB** can receive the cookies over ssh: `musebridge sync targets add <name>`,
   then `musebridge sync` (or it runs automatically after add/refresh).
+- **Keep accounts signed in** (plugin setting, on by default) — every 30 minutes the hub pings
+  every account on one machine with a browser (setting **Sign-in machine**; empty picks the one
+  holding the most mailbox accounts). Mailbox accounts whose session ended are signed in again with
+  the mailbox password from BB Env Catalog (a `login` entry whose user is the account's email) and
+  the code from the mailbox over IMAP; the fresh cookies go to every machine. Accounts alive there
+  but signed out on another machine are copied again. A failed account (CAPTCHA, region block,
+  wrong password) is retried at most once every 3 hours. Run it now:
+  `bb plugin rpc call muse keepSessions --input-file <file with {}> --json`.
 
 ### Parallel slots
 
@@ -411,6 +419,14 @@ accepts `dir:<path>` as a source for local installs.
   контрольной точки Meta.
 - **Машины вне BB** могут получать куки по ssh: `musebridge sync targets add <name>`, затем
   `musebridge sync` (или автоматически после add/refresh).
+- **Keep accounts signed in** (настройка плагина, по умолчанию включена) — раз в 30 минут хаб
+  пингует все аккаунты на одной машине с браузером (настройка **Sign-in machine**; пусто — машина,
+  где больше всего аккаунтов-ящиков). Аккаунты-ящики с пропавшей сессией входят заново: пароль
+  ящика из BB Env Catalog (запись `login`, где пользователь — почта аккаунта), код — из ящика по
+  IMAP; свежие куки уходят на все машины. Аккаунты, живые там, но вылетевшие на другой машине,
+  копируются заново. Неудачный аккаунт (CAPTCHA, блок региона, неверный пароль) повторяется не
+  чаще раза в 3 часа. Запустить сейчас:
+  `bb plugin rpc call muse keepSessions --input-file <файл с {}> --json`.
 
 #### Параллельные слоты
 

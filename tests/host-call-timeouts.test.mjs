@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import plugin, {
+  HOST_AUTO_LOGIN_TIMEOUT_MS,
   HOST_CHECK_TIMEOUT_MS,
   HOST_INSTALL_TIMEOUT_MS,
   HOST_LOGIN_TIMEOUT_MS,
@@ -9,6 +10,7 @@ import plugin, {
 
 function boot() {
   const calls = [];
+  const schedules = [];
   const status = {
     platform: "darwin",
     chromeFound: true,
@@ -30,6 +32,7 @@ function boot() {
           if (method === "exportAccount") return { id: "a", label: "a", cookies: [] };
           if (method === "importAccount") return { ok: true, error: null };
           if (method === "usage") return { accounts: [] };
+          if (method === "autoLogin") return { ok: true, status: "signed_in", error: null };
           return status;
         },
         experimental_onWorkerExit: () => () => {},
@@ -37,14 +40,29 @@ function boot() {
     },
     sdk: { hosts: { list: async () => [{ id: "h1", name: "H1", status: "connected" }] } },
     log: { debug() {}, info() {}, warn() {}, error() {} },
-    background: { service() {} },
+    background: { service() {}, schedule: (name, cron) => schedules.push({ name, cron }) },
     providers: { register() {}, experimental_contributeEnv() {} },
     rpc: { register: (_c, h) => { handlers = h; } },
   };
   plugin(bb);
   assert.ok(handlers, "rpc handlers registered");
-  return { calls, status, handlers };
+  return { calls, status, handlers, schedules };
 }
+
+test("the session keeper is scheduled every 30 minutes and signs in with a timeout above the host's", async () => {
+  const { calls, status, handlers, schedules } = boot();
+  assert.deepEqual(schedules, [{ name: "session-keeper", cron: "*/30 * * * *" }]);
+  status.accounts = [
+    { id: "a-mail-com", label: "a@mail.com", status: "signed_out", locked: false, lastUsedAt: "", lastCheckedAt: "" },
+  ];
+  const result = await handlers.keepSessions({});
+  assert.equal(result.skipped, null);
+  assert.equal(result.loginHost, "H1");
+  const login = calls.find((c) => c.method === "autoLogin");
+  assert.equal(login.timeoutMs, HOST_AUTO_LOGIN_TIMEOUT_MS);
+  assert.ok(login.timeoutMs > 6 * 60 * 1000);
+  assert.deepEqual(result.signedIn.map((r) => [r.id, r.ok]), [["a-mail-com", true]]);
+});
 
 test("reloginAccount and addAccount pass timeoutMs above ADD_TIMEOUT_MS", async () => {
   const { calls, status, handlers } = boot();

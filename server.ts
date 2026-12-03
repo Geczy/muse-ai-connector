@@ -5,6 +5,7 @@ import { z } from "zod";
 import { syncAcrossHosts } from "./bridge/hub-sync.mjs";
 // @ts-ignore launch-spec.mjs is plain ESM bundled into the plugin; it has no .d.ts
 import { museLaunchSpec } from "./launch-spec.mjs";
+import { keepSessions, SESSION_KEEPER_CRON, type KeeperResult } from "./src/modules/session-keeper/session-keeper.ts";
 
 const accountRow = z.object({
   id: z.string(),
@@ -91,10 +92,20 @@ const importResult = z.object({ ok: z.boolean(), error: z.string().nullable() })
 const syncRow = z.object({ accountId: z.string(), hostId: z.string(), ok: z.boolean(), error: z.string().nullable() });
 export type SyncRow = z.infer<typeof syncRow>;
 
+const autoLoginResult = z.object({ ok: z.boolean(), status: z.string().nullable(), error: z.string().nullable() });
+const keeperResult = z.object({
+  skipped: z.string().nullable(),
+  loginHost: z.string().nullable(),
+  checked: z.number().int(),
+  signedIn: z.array(autoLoginResult.extend({ id: z.string(), copiedTo: z.number().int() })),
+  respread: z.array(z.string()),
+});
+
 const hostContract = defineRpcContract({
   status: { input: z.object({}).strict(), output: hostStatus, experimental_retryable: true },
   addAccount: { input: z.object({ label: z.string() }).strict(), output: hostStatus },
   reloginAccount: { input: z.object({ id: z.string() }).strict(), output: hostStatus },
+  autoLogin: { input: z.object({ id: z.string() }).strict(), output: autoLoginResult },
   checkAccounts: { input: z.object({ id: z.string().optional() }).strict(), output: hostStatus },
   removeAccount: { input: z.object({ id: z.string(), purge: z.boolean() }).strict(), output: hostStatus },
   installRuntime: { input: z.object({}).strict(), output: hostStatus },
@@ -118,6 +129,7 @@ export const rpcContract = defineRpcContract({
   removeAccount: { input: z.object({ hostId: z.string(), id: z.string(), purge: z.boolean() }).strict(), output: z.object({ hosts: z.array(hostEntry) }) },
   installRuntime: { input: z.object({ hostId: z.string() }).strict(), output: z.object({ hosts: z.array(hostEntry) }) },
   usage: { input: z.object({}).strict(), output: z.object({ accounts: z.array(mergedUsageAccount) }) },
+  keepSessions: { input: z.object({}).strict(), output: keeperResult },
 });
 
 type HostUsageFetch = (
@@ -129,6 +141,7 @@ export const USAGE_TIMEOUT_MS = 45000;
 export const HOST_LOGIN_TIMEOUT_MS = 12 * 60 * 1000;
 export const HOST_CHECK_TIMEOUT_MS = 3 * 60 * 1000;
 export const HOST_INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
+export const HOST_AUTO_LOGIN_TIMEOUT_MS = 7 * 60 * 1000;
 export const HOST_USAGE_TIMEOUT_MS = USAGE_TIMEOUT_MS + 15_000;
 
 class UsageTimeoutError extends Error {
@@ -236,6 +249,20 @@ const SETTINGS = {
     description: "How long to wait for Muse to finish a reply.",
     experimental_schema: z.number().int().min(10).max(1800),
     default: 180,
+  },
+  keepSignedIn: {
+    type: "boolean",
+    label: "Keep accounts signed in",
+    description:
+      "Every 30 minutes, ping each account and sign in again the mailbox accounts whose session ended, using the mailbox password from Env Catalog; the new cookies are copied to every machine.",
+    default: true,
+  },
+  keepSignedInHost: {
+    type: "string",
+    label: "Sign-in machine",
+    description:
+      "Host id or name that runs the automatic sign-in. Empty: the connected machine with a browser that holds the most mailbox accounts.",
+    default: "",
   },
 } satisfies Record<string, PluginSettingDescriptor>;
 
@@ -423,6 +450,42 @@ export default function plugin(bb: BbPluginApi): void {
     }
   }
 
+  // Automatic re-sign-in: one run at a time, cooldown per account kept for the plugin's lifetime.
+  const autoLoginAttempts = new Map<string, number>();
+  let keeperRunning = false;
+  async function runKeeper(): Promise<KeeperResult & { skipped: string | null }> {
+    const idle = { loginHost: null, checked: 0, signedIn: [], respread: [] };
+    if (keeperRunning) return { ...idle, skipped: "already running" };
+    const v = await settings.get();
+    if (v.keepSignedIn === false) return { ...idle, skipped: "Keep accounts signed in is off" };
+    keeperRunning = true;
+    try {
+      const result = await keepSessions(
+        {
+          listHosts: () => listHosts(),
+          checkAccounts: async (hostId) =>
+            (await host.call("checkAccounts", {}, { hostId, timeoutMs: HOST_CHECK_TIMEOUT_MS })).accounts,
+          autoLogin: (hostId, id) => host.call("autoLogin", { id }, { hostId, timeoutMs: HOST_AUTO_LOGIN_TIMEOUT_MS }),
+          syncFrom: (hostId, id, hosts) => syncFrom(hostId, id, hosts as HostEntry[]),
+          now: () => Date.now(),
+        },
+        { preferredHost: String(v.keepSignedInHost ?? ""), attempts: autoLoginAttempts },
+      );
+      for (const r of result.signedIn) {
+        const line = `Muse auto sign-in ${r.id} on ${result.loginHost}: ${r.ok ? `${r.status}, copied to ${r.copiedTo}` : r.error}`;
+        if (r.ok) bb.log.info(line);
+        else bb.log.warn(line);
+      }
+      if (!result.loginHost) bb.log.warn("Muse auto sign-in: no connected machine with a browser and the runtime.");
+      return { ...result, skipped: null };
+    } finally {
+      keeperRunning = false;
+    }
+  }
+  bb.background.schedule("session-keeper", SESSION_KEEPER_CRON, async () => {
+    await runKeeper();
+  });
+
   bb.rpc.register(rpcContract, {
     async hosts({ hostId }) {
       return { hosts: await listHosts(hostId) };
@@ -464,6 +527,9 @@ export default function plugin(bb: BbPluginApi): void {
       const hosts = await listHosts();
       const accounts = await collectMergedUsage(hosts, (hostId, id) => host.call("usage", { id }, { hostId, timeoutMs: HOST_USAGE_TIMEOUT_MS }));
       return { accounts };
+    },
+    keepSessions() {
+      return runKeeper();
     },
   });
 }
