@@ -11,8 +11,8 @@ prompt runs in a Muse side chat on one of your signed-in accounts, with local to
 and skills — the reply streams back into BB. Sign-in happens once per account in a Chrome window
 the connector opens.
 
-Licence: Apache-2.0. Requires Node 22+, npm, and Google Chrome on at least one connected machine
-(macOS or Linux). Unofficial connector: it drives Muse the same way the muse.ai web app does.
+Licence: Apache-2.0. Requires Node 22+, npm, and Google Chrome or ego lite on at least one connected
+machine (macOS or Linux). Unofficial connector: it drives Muse the same way the muse.ai web app does.
 
 Русская версия: [ниже](#по-русски).
 
@@ -91,7 +91,10 @@ BB chat ──ACP──▶ muse-acp (on the BB machine)
   cookies, opens the Noise-encrypted WebSocket to the VM and sends/receives chat inside it.
   No Chrome is needed per message.
 - **Chrome is the sign-in and fallback transport.** Adding or refreshing an account drives a real
-  Chrome (`playwright-core`, channel `chrome`) with a per-account persistent profile; the fallback
+  Chromium browser (`playwright-core`) with a per-account persistent profile: `MUSE_BROWSER_PATH`
+  if set, otherwise Google Chrome (channel `chrome`), otherwise ego lite on macOS
+  (`/Applications/ego lite.app` or `~/Applications/ego lite.app`, launched with its own
+  per-account profile, never your main ego lite profile). The fallback
   reads the page's `hatch-chat-cache` IndexedDB (schemaVersion 4 is checked) and the page busy
   signal. Missing cookies or HTTP 401/403 on the API path fall back to Chrome.
 - **The BB host runs the ACP agent.** BB launches `muse-acp` (via the runtime shim at
@@ -218,6 +221,7 @@ Environment variables the code reads:
 | Variable | Default | Effect |
 |---|---|---|
 | `MUSE_TRANSPORT` | `api` | `browser` forces the Chrome transport |
+| `MUSE_BROWSER_PATH` | auto | Chromium executable for sign-in and the browser transport; default is Google Chrome, then ego lite (macOS) |
 | `MUSE_REPLY_TIMEOUT_SEC` | `180` | reply wait per send (plugin setting **Reply timeout**) |
 | `MUSE_MAX_TOOL_ROUNDS` | `60` | max tool round trips per prompt |
 | `MUSE_MAX_PARALLEL` | `10` | default `maxParallel` for accounts without an explicit value |
@@ -245,7 +249,7 @@ account all finished.
   load on it.
 - Meta may ask to re-confirm sign-in (checkpoint), more likely when the same account's session is
   used from several IPs/machines.
-- Google Chrome is required to sign in and for the fallback transport; headless is the default
+- Google Chrome or ego lite is required to sign in and for the fallback transport; headless is the default
   for chat runs, add-account always opens a visible window.
 - The runtime self-install needs Node 22+ and npm reachable from the BB host daemon; Windows is
   not supported.
@@ -300,8 +304,8 @@ accepts `dir:<path>` as a source for local installs.
 и скиллами, а ответ стримится обратно в BB. Вход — один раз на аккаунт в окне Chrome, которое
 открывает коннектор.
 
-Лицензия: Apache-2.0. Нужны Node 22+, npm и Google Chrome хотя бы на одной подключённой машине
-(macOS или Linux). Коннектор неофициальный: он управляет Muse так же, как веб-приложение muse.ai.
+Лицензия: Apache-2.0. Нужны Node 22+, npm и Google Chrome или ego lite хотя бы на одной
+подключённой машине (macOS или Linux). Коннектор неофициальный: он управляет Muse так же, как веб-приложение muse.ai.
 
 ### Что даёт
 
@@ -379,7 +383,10 @@ accepts `dir:<path>` as a source for local installs.
 - **API-транспорт — по умолчанию.** Коннектор по кукам аккаунта проходит HTTPS-бутстрап, открывает
   зашифрованный Noise WebSocket к VM и гоняет чат внутри него. Chrome на каждое сообщение не нужен.
 - **Chrome — вход и запасной транспорт.** Добавление и обновление аккаунта управляет настоящим
-  Chrome (`playwright-core`, канал `chrome`) с постоянным профилем на аккаунт; запасной путь читает
+  Chromium-браузером (`playwright-core`) с постоянным профилем на аккаунт: `MUSE_BROWSER_PATH`, если
+  задан, иначе Google Chrome (канал `chrome`), иначе ego lite на macOS (`/Applications/ego lite.app`
+  или `~/Applications/ego lite.app`, со своим профилем на аккаунт, основной профиль ego lite не
+  трогается). Запасной путь читает
   IndexedDB `hatch-chat-cache` страницы (проверяется schemaVersion 4) и признак занятости. Нет кук
   или HTTP 401/403 на API-пути — переход на Chrome.
 - **Хост BB запускает ACP-агента.** BB стартует `muse-acp` (через шим `~/.muse-bridge/bin/muse-acp`
@@ -509,6 +516,7 @@ muse-acp                                    # ACP-агент на stdio (зап�
 | Переменная | По умолчанию | Действие |
 |---|---|---|
 | `MUSE_TRANSPORT` | `api` | `browser` принудительно включает транспорт Chrome |
+| `MUSE_BROWSER_PATH` | авто | исполняемый файл Chromium для входа и браузерного транспорта; по умолчанию Google Chrome, затем ego lite (macOS) |
 | `MUSE_REPLY_TIMEOUT_SEC` | `180` | ожидание ответа на отправку (настройка **Reply timeout**) |
 | `MUSE_MAX_TOOL_ROUNDS` | `60` | максимум раундов инструментов на промпт |
 | `MUSE_MAX_PARALLEL` | `10` | `maxParallel` по умолчанию для аккаунтов без явного значения |
@@ -536,7 +544,7 @@ muse-acp                                    # ACP-агент на stdio (зап�
   нагрузку на неё.
 - Meta может попросить подтвердить вход (контрольная точка), особенно когда сессия одного
   аккаунта используется с нескольких IP/машин.
-- Google Chrome нужен для входа и запасного транспорта; headless — по умолчанию для чатов,
+- Google Chrome или ego lite нужен для входа и запасного транспорта; headless — по умолчанию для чатов,
   добавление аккаунта всегда открывает видимое окно.
 - Самоустановке рантайма нужны Node 22+ и npm, доступные хост-демону BB; Windows не
   поддерживается.

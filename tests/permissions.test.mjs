@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { answerPermissionCards, permissionDecision } from "../bridge/permissions.mjs";
+import { launchOptions } from "../bridge/session.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = fs.readFileSync(path.join(here, "fixtures", "permission-card.html"), "utf8");
@@ -35,11 +36,12 @@ test("permissionDecision sends money cards to the owner", () => {
 
 async function withFixturePage(t, html, fn) {
   const { chromium } = await import("playwright-core");
+  const { channel, executablePath } = launchOptions({ headless: true });
   let browser;
   try {
-    browser = await chromium.launch({ channel: "chrome", headless: true });
+    browser = await chromium.launch({ channel, executablePath, headless: true });
   } catch (err) {
-    t.skip(`chrome launch failed: ${err.message}`);
+    t.skip(`browser launch failed: ${err.message}`);
     return;
   }
   try {

@@ -26,9 +26,9 @@ EOF
 
 Never echo or write plaintext passwords or cookie JSON to files, commits, logs, or chat replies.
 
-1. **Pick a connected macOS/Linux BB host with Google Chrome.**
+1. **Pick a connected macOS/Linux BB host with Google Chrome or ego lite.**
    - Check the current thread host via `bb status --json` (`thread.environment.hostId`) and `~/.muse-bridge/bin/musebridge doctor`.
-   - If Chrome or runtime is missing on this host, query `bb plugin rpc call muse hosts --input-file <emptyJson> --json` to locate a connected host with `"chromeFound": true` (Windows hosts do not run the self-installed runtime).
+   - If the browser (Chrome or ego lite) or runtime is missing on this host, query `bb plugin rpc call muse hosts --input-file <emptyJson> --json` to locate a connected host with `"chromeFound": true` (Windows hosts do not run the self-installed runtime).
 2. **Choose credential mode (works on a clean BB with or without `env-catalog`):**
    - **Clean BB (no extra plugins required):** Pipe one or more `<email> <password> [mailbox: domain]` lines directly on stdin to `--batch -` (passwords stay in memory only):
      ```sh

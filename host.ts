@@ -5,6 +5,8 @@ import path from "node:path";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
 import { z } from "zod";
+// @ts-ignore bridge/browser.mjs is plain ESM bundled into host.mjs; it has no .d.ts
+import { findBrowser, missingBrowserMessage } from "./bridge/browser.mjs";
 // @ts-ignore bridge/runtime-install.mjs is plain ESM bundled into host.mjs; it has no .d.ts
 import { installRuntime, runtimeStatus } from "./bridge/runtime-install.mjs";
 import { PLUGIN_VERSION } from "./version.js";
@@ -15,12 +17,6 @@ const HOME = os.homedir();
 const ADD_TIMEOUT_MS = 11 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 120_000;
 const LIST_TIMEOUT_MS = 15_000;
-
-const CHROME_CANDIDATES = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome-stable",
-  "/usr/bin/google-chrome",
-];
 
 const accountRow = z.object({
   id: z.string(),
@@ -72,6 +68,7 @@ const hostStatus = z.object({
   platform: z.string(),
   chromeFound: z.boolean(),
   chromePath: z.string().nullable(),
+  browserName: z.string().nullable().optional(),
   bridgeFound: z.boolean(),
   bridgeVersion: z.string().nullable(),
   agentFound: z.boolean(),
@@ -133,10 +130,6 @@ function findCommand(name: string): string | null {
     }
   }
   return null;
-}
-
-function chromePath(): string | null {
-  return CHROME_CANDIDATES.find((p) => fs.existsSync(p)) ?? null;
 }
 
 function stderrTail(text: string, n = 8): string {
@@ -204,14 +197,15 @@ async function runBridge(args: string[], timeout: number, stdin?: string): Promi
 
 async function readStatus(extraProblems: string[] = []): Promise<HostStatus> {
   const problems = [...extraProblems];
-  const chrome = chromePath();
+  const browser: { name: string; path: string } | null = findBrowser();
   const bin = findCommand("musebridge");
   const agent = findCommand("muse-acp");
   const rt = runtimeInfo();
   const out: HostStatus = {
     platform: process.platform,
-    chromeFound: chrome !== null,
-    chromePath: chrome,
+    chromeFound: browser !== null,
+    chromePath: browser?.path ?? null,
+    browserName: browser?.name ?? null,
     bridgeFound: bin !== null,
     bridgeVersion: bin ? (rt.dev ? "dev" : (rt.version ?? PLUGIN_VERSION)) : null,
     agentFound: agent !== null,
@@ -220,7 +214,7 @@ async function readStatus(extraProblems: string[] = []): Promise<HostStatus> {
     problems,
   };
   if (process.platform === "win32") problems.push("Muse runtime self-install is not supported on Windows.");
-  if (!chrome) problems.push("Google Chrome is required (channel chrome).");
+  if (!browser) problems.push(missingBrowserMessage());
   if (!bin) {
     problems.push("musebridge is not on PATH of the BB host daemon.");
     return out;

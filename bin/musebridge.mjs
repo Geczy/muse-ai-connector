@@ -22,7 +22,8 @@ import { bridgeHome, profileDir } from "../bridge/paths.mjs";
 import { loadAttachmentFromPath } from "../bridge/acp-prompt.mjs";
 import { extractImages, imagePrompt, saveImages } from "../bridge/images.mjs";
 import { openTransport, resolveTransport } from "../bridge/protocol/api.mjs";
-import { chromeExecutable, openSession } from "../bridge/session.mjs";
+import { findBrowser, missingBrowserMessage } from "../bridge/browser.mjs";
+import { openSession } from "../bridge/session.mjs";
 import { addTarget, listTargets, removeTarget, syncAccount, syncAll, syncIfTargets } from "../bridge/sync.mjs";
 import {
   autoLoginAccount,
@@ -35,7 +36,7 @@ import { fetchAccountUsage } from "../bridge/usage.mjs";
 const HELP = `Usage: musebridge <command>
 
 Commands:
-  doctor [--account <id>]   Check Chrome, the profile directory, and sign-in
+  doctor [--account <id>]   Check the browser, the profile directory, and sign-in
   chats [--account <id>] [--transport api|browser] [--json]
                             List side chats
   history [--account <id>] [--transport api|browser] <chatId> [--json]
@@ -60,7 +61,7 @@ Commands:
   accounts check [<id>]     Refresh signed-in status
   accounts usage [<id>] [--json]
                             Show plan usage for every account or one account
-  accounts refresh <id>     Export cookies from the signed-in Chrome profile
+  accounts refresh <id>     Export cookies from the signed-in browser profile
   accounts import [<id>] [--label <label>]
                             Import a cookies JSON array or an export object from stdin
   accounts export <id> --json
@@ -219,14 +220,14 @@ async function requireSignedIn(session, accountId) {
 
 async function cmdDoctor(args) {
   const accountId = resolveAccountId(takeOption(args, "--account"));
-  const chrome = chromeExecutable();
+  const browser = findBrowser();
   const profile = profileDir(accountId);
   const profileExists = fs.existsSync(profile);
-  process.stdout.write(`Chrome: ${chrome ? `found (${chrome})` : "not found"}\n`);
+  process.stdout.write(`Browser: ${browser ? `${browser.name} (${browser.path})` : "not found"}\n`);
   process.stdout.write(`Account: ${accountId}\n`);
   process.stdout.write(`Profile: ${profileExists ? `exists (${profile})` : `missing (${profile})`}\n`);
-  if (!chrome) {
-    process.stderr.write("Google Chrome is required (channel chrome).\n");
+  if (!browser) {
+    process.stderr.write(`${missingBrowserMessage()}\n`);
     process.exit(1);
   }
   await withSession({ accountId, headless: true }, async (session) => {

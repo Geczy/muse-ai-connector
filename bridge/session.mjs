@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { chromium } from "playwright-core";
+import { findBrowser } from "./browser.mjs";
 import { findUserMessage, parseChatList, parseTranscript, replyState } from "./cache.mjs";
 import { answerPermissionCards } from "./permissions.mjs";
 import { profileDir } from "./paths.mjs";
@@ -9,30 +10,18 @@ const SIGN_IN_MS = 15_000;
 const LOGIN_WAIT_MS = 10 * 60_000;
 const POLL_MS = 500;
 
-const CHROME_CANDIDATES = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome-stable",
-  "/usr/bin/google-chrome",
-];
-
 export const COMPOSER_SELECTOR = 'textarea, [contenteditable="true"]';
 export const BUSY_TEXTS = ["is working"];
 
 /**
- * @param {{ headless?: boolean }} [opts]
+ * Google Chrome launches through Playwright's `chrome` channel; ego lite or `MUSE_BROWSER_PATH`
+ * launch by executable path. With no browser found the `chrome` channel reports the error.
+ * @param {{ headless?: boolean, browser?: import("./browser.mjs").MuseBrowser | null }} [opts]
  */
-export function launchOptions({ headless = true } = {}) {
-  return {
-    channel: "chrome",
-    headless,
-    locale: "en-US",
-    args: ["--lang=en-US"],
-  };
-}
-
-/** @returns {string | null} */
-export function chromeExecutable() {
-  return CHROME_CANDIDATES.find((p) => fs.existsSync(p)) ?? null;
+export function launchOptions({ headless = true, browser = findBrowser() } = {}) {
+  const common = { headless, locale: "en-US", args: ["--lang=en-US"] };
+  if (!browser || browser.name === "chrome") return { channel: "chrome", ...common };
+  return { executablePath: browser.path, ...common };
 }
 
 function sleep(ms) {
