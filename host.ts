@@ -193,8 +193,8 @@ async function runBridge(args: string[], timeout: number, stdin?: string): Promi
         resolve({ ok: true, stdout: String(stdout), stderr: String(stderr) });
         return;
       }
-      const err = error as { stdout?: string; stderr?: string; message?: string };
-      resolve({ ok: false, stdout: String(err.stdout ?? ""), stderr: String(err.stderr ?? err.message ?? error) });
+      // The callback form hands stdout/stderr as arguments; `error` itself does not carry them.
+      resolve({ ok: false, stdout: String(stdout ?? ""), stderr: String(stderr || error.message || error) });
     });
     child.stdin?.end(stdin ?? "", "utf8");
   });
