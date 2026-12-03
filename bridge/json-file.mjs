@@ -23,6 +23,27 @@ function pidAlive(pid) {
   }
 }
 
+const RENAME_RETRIES = 50;
+const RENAME_RETRY_MS = 20;
+const RENAME_TRANSIENT = new Set(["EPERM", "EACCES", "EBUSY"]);
+
+/**
+ * renameSync, but on Windows a rename over a file another process is reading
+ * fails with EPERM/EACCES/EBUSY until that reader closes it; retry for up to
+ * ~1 s. POSIX renames are atomic over open files, so there it is one call.
+ */
+function renameOver(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      if (process.platform !== "win32" || !RENAME_TRANSIENT.has(err?.code) || attempt >= RENAME_RETRIES) throw err;
+      sleepSync(RENAME_RETRY_MS);
+    }
+  }
+}
+
 /**
  * Writes JSON to a temp file in the same directory, then renames it over
  * `file`, so a concurrent reader never sees a half-written document.
@@ -45,7 +66,7 @@ export function writeJsonAtomic(file, value, { mode } = {}) {
   try {
     fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, mode === undefined ? {} : { mode });
     if (mode !== undefined) fs.chmodSync(tmp, mode);
-    fs.renameSync(tmp, file);
+    renameOver(tmp, file);
   } catch (err) {
     try {
       fs.unlinkSync(tmp);

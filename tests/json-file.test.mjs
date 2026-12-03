@@ -54,10 +54,12 @@ test("writeJsonAtomic writes the file, keeps mode 0600 and leaves no .tmp", () =
   const file = path.join(dir, "state.json");
   writeJsonAtomic(file, { a: 1 }, { mode: 0o600 });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { a: 1 });
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // POSIX permission bits do not exist on Windows (stat reports 0o666 there).
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   writeJsonAtomic(file, { a: 2 });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { a: 2 });
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // POSIX permission bits do not exist on Windows (stat reports 0o666 there).
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(fs.readdirSync(dir).filter((name) => name.endsWith(".tmp")).length, 0);
 });
 

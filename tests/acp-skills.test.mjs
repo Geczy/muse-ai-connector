@@ -68,7 +68,7 @@ test("bundled muse-connector skill is declared in package.json and portable for 
 
   const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-bundled-only-"));
   try {
-    withSkillDirs(`${emptyDir}:${path.join(here, "..", "skills")}`, () => {
+    withSkillDirs(`${emptyDir}${path.delimiter}${path.join(here, "..", "skills")}`, () => {
       assert.match(listSkills("/anywhere", "muse-connector"), /muse-connector —/);
       assert.match(readSkill("/anywhere", "muse-connector"), /accounts auto-login/);
     });

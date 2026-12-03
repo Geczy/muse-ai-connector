@@ -10,6 +10,8 @@ import { buildIntro, parseToolCall, resolveSessionPath, runTool, stripDoneMarker
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const agentPath = path.join(here, "..", "bin", "muse-acp.mjs");
+// The bash tool runs /bin/bash -lc; the muse-acp runtime is not supported on Windows.
+const NEEDS_BIN_BASH = { skip: process.platform === "win32" && "bash tool runs /bin/bash (POSIX-only)" };
 
 function startAgent(env) {
   const child = spawn(process.execPath, [agentPath], {
@@ -149,7 +151,7 @@ test("edit_file: zero or two matches fails, exactly one applies", async () => {
   assert.equal(fs.readFileSync(path.join(cwd, "f.txt"), "utf8"), "once");
 });
 
-test("tool loop: write_file then bash run in the session cwd, final reply streams clean", async () => {
+test("tool loop: write_file then bash run in the session cwd, final reply streams clean", NEEDS_BIN_BASH, async () => {
   const home = seedHome();
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
@@ -425,7 +427,7 @@ test("parseToolCalls: 0, 1, 3 and 9 blocks; a cut block among valid ones; blocks
   assert.equal(cut.calls[2].name, "list_dir");
 });
 
-test("several muse-tool blocks run in order and go back as one message with sections", async () => {
+test("several muse-tool blocks run in order and go back as one message with sections", NEEDS_BIN_BASH, async () => {
   const home = seedHome();
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");

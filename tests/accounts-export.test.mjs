@@ -92,7 +92,8 @@ test("export piped into accounts import in a second home gives 0600 cookies.json
   assert.match(imported.stdout, /imported 1 cookies for main/);
 
   const file = path.join(home2, "accounts", "main", "cookies.json");
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // POSIX permission bits do not exist on Windows (stat reports 0o666 there).
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), [cookie]);
 
   const listed = await runCli(["accounts", "list", "--json"], { env: { MUSE_BRIDGE_HOME: home2 } });

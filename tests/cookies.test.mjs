@@ -31,8 +31,9 @@ test("saveCookies writes 0600 file in a 0700 account directory", () => {
   withHome(() => {
     saveCookies("acc1", [sample]);
     const file = cookiesPath("acc1");
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
+    // POSIX permission bits do not exist on Windows (stat reports 0o666 there).
+    if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
     assert.deepEqual(loadCookies("acc1"), [sample]);
   });
 });

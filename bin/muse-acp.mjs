@@ -449,7 +449,8 @@ async function runImageTurn(session, driver, text, attachments) {
     update(session.id, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: result.text } });
   }
   for (const file of saved) {
-    const rel = path.relative(session.cwd || process.cwd(), file.path) || file.path;
+    // Markdown links take "/" separators; path.relative gives "\" on Windows.
+    const rel = (path.relative(session.cwd || process.cwd(), file.path) || file.path).split(path.sep).join("/");
     const alt = String(file.label || path.basename(rel)).replace(/]/g, "");
     update(session.id, {
       sessionUpdate: "agent_message_chunk",

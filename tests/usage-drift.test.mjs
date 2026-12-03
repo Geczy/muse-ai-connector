@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { DEFAULT_ACTION_ID } from "../bridge/usage.mjs";
 
-const usageModule = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bridge", "usage.mjs");
+const usageModule = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bridge", "usage.mjs")).href;
 
 const BUILTIN = DEFAULT_ACTION_ID;
 const STALE = "40aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

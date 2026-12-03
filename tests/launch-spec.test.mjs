@@ -25,6 +25,9 @@ test("BB flag insertion hands --bb-permission flags to muse-acp through /bin/sh"
   assert.deepEqual(spec.args, ["-c", 'exec "$HOME/.muse-bridge/bin/muse-acp" "$@"', "muse-acp"]);
   assert.equal(spec.permissionCli.insertAfterArgs, 3);
 
+  // Running the spec needs /bin/sh and a shebang shim; Windows has neither and the
+  // host does not launch muse-acp there (Muse runtime is not supported on Windows).
+  if (process.platform === "win32") return;
   for (const mode of ["full", "workspaceWrite"]) {
     const argv = applyPermissionCliArgs(spec, mode);
     const out = execFileSync(spec.command, argv, {
