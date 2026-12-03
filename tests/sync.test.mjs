@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,7 @@ import {
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "musebridge.mjs");
 
 async function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-sync-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-sync-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {
@@ -182,7 +183,7 @@ test("accounts import rejects junk on stdin", () =>
 test("a successful accounts refresh pushes the cookies to the configured target", () =>
   withHome(async (home) => {
     addTarget("fakehost");
-    const bin = fs.mkdtempSync("/tmp/muse-sync-bin-");
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "muse-sync-bin-"));
     const log = path.join(bin, "ssh.log");
     fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/bash\necho "$@" >> "${log}"\ncat > "${log}.stdin"\n`);
     fs.chmodSync(path.join(bin, "ssh"), 0o755);

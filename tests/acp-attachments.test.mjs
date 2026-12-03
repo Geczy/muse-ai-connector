@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { collectPrompt, extractBbContext } from "../bridge/acp-prompt.mjs";
 
 function tmpDir() {
-  return fs.mkdtempSync("/tmp/muse-attach-test-");
+  return fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-test-"));
 }
 
 function decode(att) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ const cli = path.join(here, "..", "bin", "musebridge.mjs");
 const fixture = path.join(here, "fixtures", "history-image.json");
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-attach-cli-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-cli-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -38,7 +39,7 @@ function seedHome() {
 
 test("musebridge send --attach records image and file attachments", async () => {
   const home = seedHome();
-  const dir = fs.mkdtempSync("/tmp/muse-attach-cli-files-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-cli-files-"));
   const png = path.join(dir, "a.png");
   const pdf = path.join(dir, "b.pdf");
   fs.writeFileSync(png, Buffer.from("PNG"));
@@ -63,11 +64,11 @@ test("musebridge send --attach records image and file attachments", async () => 
 
 test("musebridge image --attach records the photo", async () => {
   const home = seedHome();
-  const dir = fs.mkdtempSync("/tmp/muse-attach-cli-img-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-cli-img-"));
   const jpg = path.join(dir, "me.jpg");
   fs.writeFileSync(jpg, Buffer.from("JPEG"));
   const sent = path.join(home, "sent.jsonl");
-  const out = fs.mkdtempSync("/tmp/muse-attach-cli-out-");
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-cli-out-"));
   await execFileP(process.execPath, [cli, "image", "--json", "--out", out, "--attach", jpg, "кот"], {
     encoding: "utf8",
     env: {
@@ -85,7 +86,7 @@ test("musebridge image --attach records the photo", async () => {
 
 test("musebridge send --attach of a file over 10 MB exits with a clear message", async () => {
   const home = seedHome();
-  const dir = fs.mkdtempSync("/tmp/muse-attach-cli-big-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-cli-big-"));
   const big = path.join(dir, "huge.bin");
   const fd = fs.openSync(big, "w");
   fs.ftruncateSync(fd, 10 * 1024 * 1024 + 1);

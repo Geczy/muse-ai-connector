@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -59,7 +60,7 @@ function chunkText(updates) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-pending-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-pending-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -126,7 +127,7 @@ test("the next turn waits for the interrupted reply and streams it before its ow
   });
   try {
     await agent.request("initialize", { protocolVersion: 1 });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     const sessionId = created.sessionId;
 
     const first = prompt(agent, sessionId, "one");

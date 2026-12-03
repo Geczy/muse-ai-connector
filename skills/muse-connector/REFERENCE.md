@@ -90,7 +90,7 @@ Write JSON input to a `0600` temp file, pass `--input-file <json-path> --json`, 
 | `MUSE_MAX_PARALLEL` | `1` | Fallback slot count when an account has no explicit `maxParallel` |
 | `MUSE_MAX_TOOL_ROUNDS` | `60` | Max tool execution rounds per prompt |
 | `MUSE_PENDING_WAIT_MS` | `30000` | Wait budget on next turn to recover tail of a cancelled in-flight reply |
-| `MUSE_SKILL_DIRS` | standard dirs + bundled `skills/` | Colon-separated skill scan roots for `list_skills` / `read_skill` |
+| `MUSE_SKILL_DIRS` | standard dirs + bundled `skills/` | Skill scan roots separated by `:` (`;` on Windows) for `list_skills` / `read_skill` |
 | `MUSE_BRIDGE_HOME` | `~/.muse-bridge` | Override state directory (used in isolated tests) |
 | `MUSE_RUNTIME_DEV` | unset | Point shims to a local checkout instead of `~/.muse-bridge/runtime/current` |
 

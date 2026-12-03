@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -22,7 +23,7 @@ function withSkillDirs(dirs, fn) {
 }
 
 function seedSkills() {
-  const dir = fs.mkdtempSync("/tmp/muse-skills-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-skills-"));
   fs.mkdirSync(path.join(dir, "zebra-skill"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "zebra-skill", "SKILL.md"),
@@ -34,9 +35,16 @@ function seedSkills() {
 }
 
 test("skillDirs: MUSE_SKILL_DIRS wins; defaults cover cwd, home, and bundled skills", () => {
-  withSkillDirs("/tmp/a:/tmp/b", () => {
-    assert.deepEqual(skillDirs("/work"), ["/tmp/a", "/tmp/b"]);
+  // Absolute roots with a drive letter on Windows: the list separator is path.delimiter
+  // (":" on POSIX, ";" on Windows), so "C:\\..." must survive as one root.
+  const a = path.join(os.tmpdir(), "a");
+  const b = path.join(os.tmpdir(), "b");
+  withSkillDirs([a, b].join(path.delimiter), () => {
+    assert.deepEqual(skillDirs("/work"), [a, b]);
     assert.deepEqual(skillDirs("/work").length, 2);
+  });
+  withSkillDirs(`rel${path.delimiter}`, () => {
+    assert.deepEqual(skillDirs(os.tmpdir()), [path.join(os.tmpdir(), "rel")]);
   });
   withSkillDirs("", () => {
     const defaults = skillDirs("/work");
@@ -58,7 +66,7 @@ test("bundled muse-connector skill is declared in package.json and portable for 
   assert.ok(!skillText.includes("/Users/"), "SKILL.md must not contain local /Users/ paths");
   assert.ok(!refText.includes("/Users/"), "REFERENCE.md must not contain local /Users/ paths");
 
-  const emptyDir = fs.mkdtempSync("/tmp/muse-bundled-only-");
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-bundled-only-"));
   try {
     withSkillDirs(`${emptyDir}:${path.join(here, "..", "skills")}`, () => {
       assert.match(listSkills("/anywhere", "muse-connector"), /muse-connector —/);
@@ -122,7 +130,7 @@ function startAgent(env) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-skills-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-skills-"));
   const at = "2026-01-01T00:00:00.000Z";
   fs.writeFileSync(
     path.join(home, "accounts.json"),
@@ -151,7 +159,7 @@ function seedHome() {
 test("list_skills and read_skill run through the tool loop", async () => {
   const dir = seedSkills();
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const block = (o) => `\`\`\`muse-tool\n${JSON.stringify(o)}\n\`\`\``;
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -49,7 +50,7 @@ for (let i = 0; i < Number(n); i++) {
 `;
 
 test("writeJsonAtomic writes the file, keeps mode 0600 and leaves no .tmp", () => {
-  const dir = fs.mkdtempSync("/tmp/muse-json-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-json-"));
   const file = path.join(dir, "state.json");
   writeJsonAtomic(file, { a: 1 }, { mode: 0o600 });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { a: 1 });
@@ -61,7 +62,7 @@ test("writeJsonAtomic writes the file, keeps mode 0600 and leaves no .tmp", () =
 });
 
 test("readJson returns the fallback for a missing file and throws for a corrupt one", () => {
-  const dir = fs.mkdtempSync("/tmp/muse-json-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-json-"));
   assert.deepEqual(readJson(path.join(dir, "missing.json"), { d: 1 }), { d: 1 });
   const bad = path.join(dir, "bad.json");
   fs.writeFileSync(bad, "{not json");
@@ -69,7 +70,7 @@ test("readJson returns the fallback for a missing file and throws for a corrupt 
 });
 
 test("updateJson takes over a lock left by a dead process", () => {
-  const dir = fs.mkdtempSync("/tmp/muse-json-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-json-"));
   const file = path.join(dir, "x.json");
   fs.writeFileSync(file, `${JSON.stringify({ n: 1 })}\n`);
   fs.writeFileSync(`${file}.lock`, JSON.stringify({ pid: 999_999_999, at: new Date(Date.now() - 60_000).toISOString() }));
@@ -80,7 +81,7 @@ test("updateJson takes over a lock left by a dead process", () => {
 });
 
 test("concurrent touch/listAccounts/pickAccount on one registry have zero crashes", { timeout: 120_000 }, async () => {
-  const home = fs.mkdtempSync("/tmp/muse-json-home-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-json-home-"));
   const workerFile = path.join(home, "account-worker.mjs");
   fs.writeFileSync(workerFile, ACCOUNT_WORKER);
   const accountId = withHome(home, () => {
@@ -99,7 +100,7 @@ test("concurrent touch/listAccounts/pickAccount on one registry have zero crashe
 });
 
 test("two processes saving different muse-acp sessions both end up in sessions.json", { timeout: 120_000 }, async () => {
-  const home = fs.mkdtempSync("/tmp/muse-json-sessions-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-json-sessions-"));
   const workerFile = path.join(home, "session-worker.mjs");
   fs.writeFileSync(workerFile, SESSION_WORKER);
   const runs = ["p1", "p2"].map((prefix) => spawnWorker(workerFile, [root, prefix, "50"], { MUSE_BRIDGE_HOME: home }));

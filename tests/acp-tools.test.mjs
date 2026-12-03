@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -70,7 +71,7 @@ function chunkText(updates, kind = "agent_message_chunk") {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-tools-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-tools-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -127,7 +128,7 @@ test("parseToolCall: bad JSON is an error, not a crash", () => {
 });
 
 test("path guard: ../outside and absolute paths outside cwd are refused", async () => {
-  const cwd = fs.mkdtempSync("/tmp/muse-ws-");
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   assert.throws(() => resolveSessionPath(cwd, "../x"), /outside workspace/);
   assert.throws(() => resolveSessionPath(cwd, "/etc/passwd"), /outside workspace/);
   const ctx = { cwd, sessionId: "s", fsRead: false, fsWrite: false, clientRequest: async () => ({}) };
@@ -137,7 +138,7 @@ test("path guard: ../outside and absolute paths outside cwd are refused", async 
 });
 
 test("edit_file: zero or two matches fails, exactly one applies", async () => {
-  const cwd = fs.mkdtempSync("/tmp/muse-ws-");
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   fs.writeFileSync(path.join(cwd, "f.txt"), "dup dup");
   const ctx = { cwd, sessionId: "s", fsRead: false, fsWrite: false, clientRequest: async () => ({}) };
   assert.equal((await runTool("edit_file", { path: "f.txt", old: "nope", new: "x" }, ctx)).ok, false);
@@ -150,7 +151,7 @@ test("edit_file: zero or two matches fails, exactly one applies", async () => {
 
 test("tool loop: write_file then bash run in the session cwd, final reply streams clean", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(
@@ -188,7 +189,7 @@ test("tool loop: write_file then bash run in the session cwd, final reply stream
 
 test("bad JSON block goes back to Muse as TOOL RESULT (error)", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(script, JSON.stringify(["```muse-tool\n{bad json}\n```", "sorry\n[[done]]"]));
@@ -209,7 +210,7 @@ test("bad JSON block goes back to Muse as TOOL RESULT (error)", async () => {
 
 test("client that announced fs.writeTextFile receives fs/write_text_file instead of a local write", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   fs.writeFileSync(script, JSON.stringify([block({ tool: "write_file", args: { path: "via-bb.txt", content: "through client\n" } }), "done\n[[done]]"]));
   const agent = newSession(home, ws, { MUSE_BRIDGE_FAKE_SCRIPT: script });
@@ -230,7 +231,7 @@ test("client that announced fs.writeTextFile receives fs/write_text_file instead
 
 test("the loop stops at MUSE_MAX_TOOL_ROUNDS with a message", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   fs.writeFileSync(script, JSON.stringify([block({ tool: "list_dir", args: {} }), block({ tool: "list_dir", args: {} }), block({ tool: "list_dir", args: {} })]));
   const agent = newSession(home, ws, { MUSE_BRIDGE_FAKE_SCRIPT: script, MUSE_MAX_TOOL_ROUNDS: "2" });
@@ -248,7 +249,7 @@ test("the loop stops at MUSE_MAX_TOOL_ROUNDS with a message", async () => {
 
 test("block-less replies get three nudges naming the cloud VM; the fourth ends with the stop line", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(
@@ -280,7 +281,7 @@ test("block-less replies get three nudges naming the cloud VM; the fourth ends w
 
 test("two block-less replies then a tool block still continues the turn", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(
@@ -317,7 +318,7 @@ test("two block-less replies then a tool block still continues the turn", async 
 
 test("'**[[done]]**' on the last line is accepted and stripped", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(script, JSON.stringify(["all good\n**[[done]]**"]));
@@ -350,7 +351,7 @@ test("stripDoneMarker: inline at the end of the last line counts, mid-text does 
 
 test("a trailing inline [[done]] ends the turn and is stripped before reaching BB", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(script, JSON.stringify(["All done: hi from muse [[done]]"]));
@@ -374,7 +375,7 @@ test("a trailing inline [[done]] ends the turn and is stripped before reaching B
 
 test("a [[done]] in mid-text is not a marker and gets the nudge", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(script, JSON.stringify(["working on it [[done]] moving on", "real end\n[[done]]"]));
@@ -426,7 +427,7 @@ test("parseToolCalls: 0, 1, 3 and 9 blocks; a cut block among valid ones; blocks
 
 test("several muse-tool blocks run in order and go back as one message with sections", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(
@@ -457,7 +458,7 @@ test("several muse-tool blocks run in order and go back as one message with sect
 });
 
 test("apply_patch: applies a two-file diff, refuses ../, reports a failing hunk", async () => {
-  const cwd = fs.mkdtempSync("/tmp/muse-ws-");
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const ctx = { cwd, sessionId: "s", fsRead: false, fsWrite: false, clientRequest: async () => ({}) };
   fs.writeFileSync(path.join(cwd, "a.txt"), "one\n");
   fs.writeFileSync(path.join(cwd, "b.txt"), "two\n");
@@ -496,7 +497,7 @@ test("apply_patch: applies a two-file diff, refuses ../, reports a failing hunk"
 });
 
 test("glob: matches a pattern and skips node_modules", async () => {
-  const cwd = fs.mkdtempSync("/tmp/muse-ws-");
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const ctx = { cwd, sessionId: "s", fsRead: false, fsWrite: false, clientRequest: async () => ({}) };
   fs.mkdirSync(path.join(cwd, "src", "deep"), { recursive: true });
   fs.mkdirSync(path.join(cwd, "node_modules", "pkg"), { recursive: true });
@@ -521,7 +522,7 @@ test("output cap: 50 KB becomes <= 8 KB with a cut line", async () => {
 
 test("two 503s then a normal reply: the same chat is retried and the turn continues", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   const sent = path.join(home, "sent.jsonl");
   fs.writeFileSync(script, JSON.stringify(["@@error HTTP 503", "@@error HTTP 503", "ok after retry\n[[done]]"]));
@@ -547,7 +548,7 @@ test("two 503s then a normal reply: the same chat is retried and the turn contin
 
 test("persistent 503 ends the turn with a RetriableError answer Lane Pilot can catch", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   fs.writeFileSync(
     script,
@@ -570,7 +571,7 @@ test("persistent 503 ends the turn with a RetriableError answer Lane Pilot can c
 
 test("a socket close ends the turn with the same RetriableError shape", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   fs.writeFileSync(
     script,

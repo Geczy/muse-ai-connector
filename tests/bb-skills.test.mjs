@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { runTool } from "../bridge/acp-tools.mjs";
 import { CACHE_MS } from "../bridge/bb-skills.mjs";
@@ -19,9 +21,9 @@ function fakeBb() {
 }
 
 async function withEmptySkillDirs(fn) {
-  const home = fs.mkdtempSync("/tmp/muse-bbskills-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-bbskills-"));
   const prev = { dirs: process.env.MUSE_SKILL_DIRS, home: process.env.MUSE_BRIDGE_HOME };
-  process.env.MUSE_SKILL_DIRS = fs.mkdtempSync("/tmp/muse-noskills-");
+  process.env.MUSE_SKILL_DIRS = fs.mkdtempSync(path.join(os.tmpdir(), "muse-noskills-"));
   process.env.MUSE_BRIDGE_HOME = home;
   try {
     return await fn();
@@ -36,7 +38,7 @@ async function withEmptySkillDirs(fn) {
 test("a BB skill missing on disk is listed and read through bb, then served from the cache", () =>
   withEmptySkillDirs(async () => {
     const bb = fakeBb();
-    const ctx = { cwd: "/tmp", bbSkills: { exec: bb.exec } };
+    const ctx = { cwd: os.tmpdir(), bbSkills: { exec: bb.exec } };
     assert.match((await runTool("list_skills", { query: "gist" }, ctx)).output, /^gist-content-logic — GIST page briefs/);
     const read = await runTool("read_skill", { name: "gist-content-logic" }, ctx);
     assert.equal(read.ok, true);
@@ -49,7 +51,7 @@ test("a BB skill missing on disk is listed and read through bb, then served from
       `skill show ${ID} --path SKILL.md --json`,
       `skill show ${ID} --path references/original.md --json`,
     ]);
-    const stale = await runTool("read_skill", { name: "gist-content-logic" }, { cwd: "/tmp", bbSkills: { exec: bb.exec, now: Date.now() + CACHE_MS + 1 } });
+    const stale = await runTool("read_skill", { name: "gist-content-logic" }, { cwd: os.tmpdir(), bbSkills: { exec: bb.exec, now: Date.now() + CACHE_MS + 1 } });
     assert.match(stale.output, /GIST-RULE-7/);
     assert.equal(bb.calls.length, 5, "a stale cache asks bb again");
   }));
@@ -57,10 +59,10 @@ test("a BB skill missing on disk is listed and read through bb, then served from
 test("unknown skills, escaping paths and an unreachable bb stay a clean not-found", () =>
   withEmptySkillDirs(async () => {
     const bb = fakeBb();
-    const ctx = { cwd: "/tmp", bbSkills: { exec: bb.exec } };
+    const ctx = { cwd: os.tmpdir(), bbSkills: { exec: bb.exec } };
     assert.match((await runTool("read_skill", { name: "nope" }, ctx)).output, /skill not found: nope/);
     assert.match((await runTool("read_skill", { name: "gist-content-logic", path: "../../etc/passwd" }, ctx)).output, /skill not found/);
-    const down = { cwd: "/tmp", bbSkills: { exec: async () => { throw new Error("fetch failed"); } } };
+    const down = { cwd: os.tmpdir(), bbSkills: { exec: async () => { throw new Error("fetch failed"); } } };
     fs.rmSync(`${process.env.MUSE_BRIDGE_HOME}/cache`, { recursive: true, force: true });
     assert.equal((await runTool("list_skills", {}, down)).output.includes("gist-content-logic"), false);
   }));

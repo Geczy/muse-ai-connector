@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
-process.env.MUSE_BRIDGE_HOME = fs.mkdtempSync("/tmp/muse-boot-");
+process.env.MUSE_BRIDGE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "muse-boot-"));
 
 const { bootstrapHttps } = await import("../bridge/protocol/gateway.mjs");
 

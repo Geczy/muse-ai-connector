@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -13,8 +14,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const child = `
 import http from "node:http";
 import WebSocket from "ws";
-process.env.MUSE_BRIDGE_HOME = "/tmp";
-const { connectGateway, defaultSocketFactory } = await import(${JSON.stringify(path.join(root, "bridge/protocol/gateway.mjs"))});
+process.env.MUSE_BRIDGE_HOME = ${JSON.stringify(os.tmpdir())};
+const { connectGateway, defaultSocketFactory } = await import(${JSON.stringify(pathToFileURL(path.join(root, "bridge", "protocol", "gateway.mjs")).href)});
 const server = http.createServer();
 server.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 502 Bad Gateway\\r\\nContent-Length: 0\\r\\n\\r\\n"));
 await new Promise((r) => server.listen(0, "127.0.0.1", r));

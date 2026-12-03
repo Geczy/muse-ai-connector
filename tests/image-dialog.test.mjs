@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -47,7 +48,7 @@ function startAgent(env) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-img-dialog-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-img-dialog-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -73,7 +74,7 @@ function seedHome() {
 
 test("muse-image prefixes only the first turn and a later format token", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-img-dialog-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-img-dialog-ws-"));
   const sent = path.join(home, "sent.jsonl");
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_SENT: sent });
   try {
@@ -103,7 +104,7 @@ test("musebridge image --chat sends the prompt as typed unless --format is set",
   for (const [args, want] of cases) {
     const home = seedHome();
     const sent = path.join(home, "sent.jsonl");
-    const out = fs.mkdtempSync("/tmp/muse-img-dialog-out-");
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "muse-img-dialog-out-"));
     await execFileP(process.execPath, [cli, "image", "--json", "--out", out, ...args], {
       encoding: "utf8",
       env: {

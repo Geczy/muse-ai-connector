@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,7 @@ const RSC =
 
 let seq = 0;
 async function freshBridge() {
-  const home = fs.mkdtempSync("/tmp/muse-usage-drift-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-usage-drift-"));
   process.env.MUSE_BRIDGE_HOME = home;
   const mod = await import(`${usageModule}?case=${seq++}`);
   const cacheFile = path.join(home, "cache", "usage-action.json");

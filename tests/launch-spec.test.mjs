@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import test from "node:test";
 
 import { museLaunchSpec } from "../launch-spec.mjs";
@@ -13,7 +14,7 @@ function applyPermissionCliArgs(spec, mode) {
 }
 
 test("BB flag insertion hands --bb-permission flags to muse-acp through /bin/sh", () => {
-  const home = mkdtempSync("/tmp/muse-launch-home.");
+  const home = mkdtempSync(join(tmpdir(), "muse-launch-home."));
   mkdirSync(join(home, ".muse-bridge/bin"), { recursive: true });
   const fake = join(home, ".muse-bridge/bin/muse-acp");
   writeFileSync(fake, '#!/bin/sh\necho "ARGS:$*"\n');

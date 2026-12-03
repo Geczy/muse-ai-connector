@@ -59,7 +59,7 @@ Registers `muse` as an ACP provider in BB and runs `muse-acp` on stdio to bridge
 - **Path and output caps:** `resolveSessionPath` rejects any path outside `session.cwd`; single tool outputs cap at `OUTPUT_CAP` (`8` KB) and combined multi-tool messages cap at `MESSAGE_CAP` (`24` KB) keeping 75% head / 25% tail (`bridge/acp-tools.mjs:10-14,109-120,311-317`).
 - **Attachment & context budgets:** Attachments up to `10` MB (`MAX_ATTACHMENT_BYTES`) go as native Muse `image`/`file` items (`chatStreamBody.items`); larger UTF-8 text files are inlined up to `200,000` chars/file and `400,000` total chars, while binary files >10 MB produce `[Attached file: … (over 10 MB, not sent)]` (`bridge/acp-prompt.mjs:10-12,176-218`, `bridge/protocol/api.mjs:59-63`). Forwarded BB context caps at `16,000` chars (`bridge/acp-prompt.mjs:8,355-356`).
 - **ACP filesystem delegation:** When the client announces `fs.readTextFile` or `fs.writeTextFile`, `toolRead`, `toolWrite`, and `toolEdit` delegate file I/O through `clientRequest` (`CLIENT_REQUEST_TIMEOUT_MS = 60_000`) (`bin/muse-acp.mjs:58,77-96,467-474`, `bridge/acp-tools.mjs:453-502`).
-- **Skill discovery roots:** `skillDirs` scans `MUSE_SKILL_DIRS` (colon-separated) or defaults to `<cwd>/.claude/skills`, `<cwd>/.agents/skills`, `~/.claude/skills`, `~/.agents/skills`, `~/.bb/skills`, and bundled `skills/` (`bridge/acp-skills.mjs:8-27`).
+- **Skill discovery roots:** `skillDirs` scans `MUSE_SKILL_DIRS` (split on `path.delimiter`: `:` on POSIX, `;` on Windows) or defaults to `<cwd>/.claude/skills`, `<cwd>/.agents/skills`, `~/.claude/skills`, `~/.agents/skills`, `~/.bb/skills`, and bundled `skills/` (`bridge/acp-skills.mjs:8-27`).
 
 ## Public API
 

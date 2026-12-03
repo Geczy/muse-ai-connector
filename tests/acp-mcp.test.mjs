@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import http from "node:http";
 import path from "node:path";
 import readline from "node:readline";
@@ -50,7 +51,7 @@ function startAgent(env) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-mcp-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-mcp-"));
   const at = "2026-01-01T00:00:00.000Z";
   fs.writeFileSync(
     path.join(home, "accounts.json"),
@@ -88,7 +89,7 @@ function sentTexts(home) {
 
 async function runToolLoop(env, mcpServers, toolName) {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   fs.writeFileSync(script, JSON.stringify([block({ tool: toolName, args: { text: "zz" } }), "done\n[[done]]"]));
   const sent = path.join(home, "sent.jsonl");
@@ -166,7 +167,7 @@ test("a server whose command does not exist is skipped while the other works", a
 
 test("tool_schema returns the MCP tool's input schema", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ws-"));
   const script = path.join(home, "script.json");
   fs.writeFileSync(script, JSON.stringify([block({ tool: "tool_schema", args: { name: "mcp__fake__echo" } }), "done\n[[done]]"]));
   const sent = path.join(home, "sent.jsonl");

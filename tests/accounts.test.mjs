@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -21,7 +22,7 @@ const execFileP = promisify(execFile);
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "musebridge.mjs");
 
 function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-acc-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acc-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {
@@ -153,7 +154,7 @@ test("acquire replaces a lock whose pid is dead", () => {
 });
 
 test("musebridge accounts list --json with an empty home prints an array and exits 0", async () => {
-  const dir = fs.mkdtempSync("/tmp/muse-acc-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acc-"));
   const { stdout, stderr } = await execFileP(process.execPath, [cli, "accounts", "list", "--json"], {
     encoding: "utf8",
     env: { ...process.env, MUSE_BRIDGE_HOME: dir },
@@ -163,7 +164,7 @@ test("musebridge accounts list --json with an empty home prints an array and exi
 });
 
 test("musebridge accounts list --json includes locked false for a free account", async () => {
-  const dir = fs.mkdtempSync("/tmp/muse-acc-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acc-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {

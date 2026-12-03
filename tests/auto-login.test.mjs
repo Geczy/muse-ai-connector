@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { addAccount, listAccounts, setStatus } from "../bridge/accounts.mjs";
 import {
@@ -12,7 +14,7 @@ import {
 import { cmdAccountsAutoLogin } from "../bin/musebridge.mjs";
 
 function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-autologin-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-autologin-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   return Promise.resolve()

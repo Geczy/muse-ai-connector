@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -55,7 +56,7 @@ function chunkText(updates) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -91,7 +92,7 @@ test("fake initialize, session/new, session/prompt streams PONG and ends the tur
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     assert.equal(created.models.currentModelId, "muse-spark");
     assert.ok(created.models.availableModels.some((m) => m.modelId === "muse-spark"));
     const result = await prompt(agent, created.sessionId, "Reply with PONG");
@@ -107,7 +108,7 @@ test("session/new advertises muse-spark and session/set_model accepts it", async
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     assert.deepEqual(created.models, {
       currentModelId: "muse-spark",
       availableModels: [
@@ -133,7 +134,7 @@ test("a second prompt in the same session reuses accountId and Muse chat id from
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home });
   try {
     await agent.request("initialize", { protocolVersion: 1 });
-    const created = await agent.request("session/new", { cwd: "/tmp" });
+    const created = await agent.request("session/new", { cwd: os.tmpdir() });
     assert.equal(created.models.currentModelId, "muse-spark");
     assert.ok(created.models.availableModels.some((m) => m.modelId === "muse-spark"));
     await prompt(agent, created.sessionId, "first");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -42,7 +43,7 @@ function startAgent(env) {
 
 // "main" was used longest ago, so pickAccount offers it first.
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-acp-dead-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-acp-dead-"));
   const account = (id, lastUsedAt) => {
     const profileDir = path.join(home, "profiles", id);
     fs.mkdirSync(profileDir, { recursive: true });
@@ -63,7 +64,7 @@ test("a dead account is taken out of rotation and the same turn runs on the next
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_SCRIPT: script, MUSE_BRIDGE_FAKE_DEAD: "main" });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const { sessionId } = await agent.request("session/new", { cwd: "/tmp" });
+    const { sessionId } = await agent.request("session/new", { cwd: os.tmpdir() });
     const result = await agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "hi" }] });
     assert.equal(result.stopReason, "end_turn");
     const text = agent.updates.filter((u) => u.sessionUpdate === "agent_message_chunk").map((u) => u.content.text).join("");
@@ -81,7 +82,7 @@ test("when every account is dead the turn ends with a signed-out error and sends
   const agent = startAgent({ MUSE_BRIDGE_FAKE: "1", MUSE_BRIDGE_HOME: home, MUSE_BRIDGE_FAKE_DEAD: "main,spare" });
   try {
     await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const { sessionId } = await agent.request("session/new", { cwd: "/tmp" });
+    const { sessionId } = await agent.request("session/new", { cwd: os.tmpdir() });
     const result = await agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "hi" }] });
     assert.equal(result.stopReason, "end_turn");
     const text = agent.updates.filter((u) => u.sessionUpdate === "agent_message_chunk").map((u) => u.content.text).join("");

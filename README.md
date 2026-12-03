@@ -155,7 +155,7 @@ its final answer with a `[[done]]` line.
   skill (`skills/muse-connector/SKILL.md`), so you can send `<email> <password> [mailbox: domain]`
   in any BB chat and the agent knows how to sign in via IMAP OTP and sync cookies across connected
   machines. Inside Muse Spark chats, `list_skills {query?}` / `read_skill {name}` scan `SKILL.md`
-  front matter in `MUSE_SKILL_DIRS` (colon-separated; default `<cwd>/.claude/skills`,
+  front matter in `MUSE_SKILL_DIRS` (`:`-separated, `;` on Windows; default `<cwd>/.claude/skills`,
   `<cwd>/.agents/skills`, `~/.claude/skills`, `~/.agents/skills`, `~/.bb/skills`, plus the bundled
   `skills/` directory).
 - **BB rules** from the system block (project instructions, the owner's rules, the language
@@ -221,7 +221,7 @@ Environment variables the code reads:
 | `MUSE_REPLY_TIMEOUT_SEC` | `180` | reply wait per send (plugin setting **Reply timeout**) |
 | `MUSE_MAX_TOOL_ROUNDS` | `60` | max tool round trips per prompt |
 | `MUSE_MAX_PARALLEL` | `10` | default `maxParallel` for accounts without an explicit value |
-| `MUSE_SKILL_DIRS` | see above | colon-separated extra skill roots |
+| `MUSE_SKILL_DIRS` | see above | extra skill roots separated by `:` (`;` on Windows) |
 | `MUSE_HEADLESS` | `1` | `0`/`false` shows the Chrome window (plugin setting **Headless Chrome**) |
 | `MUSE_PENDING_WAIT_MS` | `30000` | how long to pull the tail of an interrupted reply |
 | `MUSE_ACP_DUMP_PROMPT` | off | append every prompt sent to Muse to this file (debug) |
@@ -445,7 +445,7 @@ musebridge accounts set <id> --max-parallel <n>
   `muse-connector` (`skills/muse-connector/SKILL.md`): достаточно скинуть в чат
   `<email> <password> [mailbox: domain]`, и агент сам проведёт автовход по коду из IMAP и
   раскидает куки по подключённым машинам. В чатах Muse Spark инструменты `list_skills {query?}` /
-  `read_skill {name}` сканируют front matter SKILL.md в `MUSE_SKILL_DIRS` (разделитель `:`; по
+  `read_skill {name}` сканируют front matter SKILL.md в `MUSE_SKILL_DIRS` (разделитель `:`, в Windows `;`; по
   умолчанию `<cwd>/.claude/skills`, `<cwd>/.agents/skills`, `~/.claude/skills`,
   `~/.agents/skills`, `~/.bb/skills` и встроенный каталог `skills/`).
 - **Правила BB** из системного блока (инструкции проекта, правила владельца, раздел про язык)
@@ -512,7 +512,7 @@ muse-acp                                    # ACP-агент на stdio (зап�
 | `MUSE_REPLY_TIMEOUT_SEC` | `180` | ожидание ответа на отправку (настройка **Reply timeout**) |
 | `MUSE_MAX_TOOL_ROUNDS` | `60` | максимум раундов инструментов на промпт |
 | `MUSE_MAX_PARALLEL` | `10` | `maxParallel` по умолчанию для аккаунтов без явного значения |
-| `MUSE_SKILL_DIRS` | см. выше | дополнительные корни скиллов через `:` |
+| `MUSE_SKILL_DIRS` | см. выше | дополнительные корни скиллов через `:` (в Windows `;`) |
 | `MUSE_HEADLESS` | `1` | `0`/`false` показывает окно Chrome (настройка **Headless Chrome**) |
 | `MUSE_PENDING_WAIT_MS` | `30000` | сколько дочитывать хвост прерванного ответа |
 | `MUSE_ACP_DUMP_PROMPT` | выкл. | дописывать каждый промпт для Muse в этот файл (отладка) |

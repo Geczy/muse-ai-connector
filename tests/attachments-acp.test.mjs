@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
@@ -43,7 +44,7 @@ function startAgent(env) {
 }
 
 function seedHome() {
-  const home = fs.mkdtempSync("/tmp/muse-attach-acp-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-acp-"));
   const profile = path.join(home, "profiles", "work");
   fs.mkdirSync(profile, { recursive: true });
   const at = "2026-01-01T00:00:00.000Z";
@@ -80,7 +81,7 @@ test("initialize reports promptCapabilities.image true", async () => {
 
 test("ACP image, pdf and markdown go as Muse attachments", async () => {
   const home = seedHome();
-  const ws = fs.mkdtempSync("/tmp/muse-attach-acp-ws-");
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "muse-attach-acp-ws-"));
   const pdf = path.join(ws, "doc.pdf");
   const md = path.join(ws, "notes.md");
   fs.writeFileSync(pdf, Buffer.from("%PDF-1.4\n"));

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { cookieHeader, cookiesPath, loadCookies, saveCookies } from "../bridge/cookies.mjs";
 
 function withHome(fn) {
-  const dir = fs.mkdtempSync("/tmp/muse-cookies-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-cookies-"));
   const prev = process.env.MUSE_BRIDGE_HOME;
   process.env.MUSE_BRIDGE_HOME = dir;
   try {
