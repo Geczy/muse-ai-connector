@@ -26,9 +26,13 @@ test("launchOptions launches ego lite and MUSE_BROWSER_PATH by executable path",
   assert.equal(ego.channel, undefined);
   assert.equal(ego.locale, "en-US");
   assert.ok(ego.args.includes("--lang=en-US"));
+  assert.ok(ego.args.includes("--skip-onboarding"));
   const custom = launchOptions({ headless: false, browser: { name: "custom", path: "/opt/chromium/chrome" } });
   assert.equal(custom.executablePath, "/opt/chromium/chrome");
   assert.equal(custom.headless, false);
+  assert.ok(!custom.args.includes("--skip-onboarding"));
+  const chrome = launchOptions({ headless: true, browser: { name: "chrome", path: "/usr/bin/google-chrome" } });
+  assert.ok(!chrome.args.includes("--skip-onboarding"));
 });
 
 test("launchOptions keeps the Chrome channel when no browser is found", () => {

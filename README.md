@@ -94,7 +94,7 @@ BB chat ──ACP──▶ muse-acp (on the BB machine)
   Chromium browser (`playwright-core`) with a per-account persistent profile: `MUSE_BROWSER_PATH`
   if set, otherwise Google Chrome (channel `chrome`), otherwise ego lite on macOS
   (`/Applications/ego lite.app` or `~/Applications/ego lite.app`, launched with its own
-  per-account profile, never your main ego lite profile). The fallback
+  per-account profile and `--skip-onboarding`, never your main ego lite profile). The fallback
   reads the page's `hatch-chat-cache` IndexedDB (schemaVersion 4 is checked) and the page busy
   signal. Missing cookies or HTTP 401/403 on the API path fall back to Chrome.
 - **The BB host runs the ACP agent.** BB launches `muse-acp` (via the runtime shim at
@@ -385,8 +385,8 @@ accepts `dir:<path>` as a source for local installs.
 - **Chrome — вход и запасной транспорт.** Добавление и обновление аккаунта управляет настоящим
   Chromium-браузером (`playwright-core`) с постоянным профилем на аккаунт: `MUSE_BROWSER_PATH`, если
   задан, иначе Google Chrome (канал `chrome`), иначе ego lite на macOS (`/Applications/ego lite.app`
-  или `~/Applications/ego lite.app`, со своим профилем на аккаунт, основной профиль ego lite не
-  трогается). Запасной путь читает
+  или `~/Applications/ego lite.app`, со своим профилем на аккаунт и `--skip-onboarding`, основной
+  профиль ego lite не трогается). Запасной путь читает
   IndexedDB `hatch-chat-cache` страницы (проверяется schemaVersion 4) и признак занятости. Нет кук
   или HTTP 401/403 на API-пути — переход на Chrome.
 - **Хост BB запускает ACP-агента.** BB стартует `muse-acp` (через шим `~/.muse-bridge/bin/muse-acp`

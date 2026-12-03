@@ -16,12 +16,15 @@ export const BUSY_TEXTS = ["is working"];
 /**
  * Google Chrome launches through Playwright's `chrome` channel; ego lite or `MUSE_BROWSER_PATH`
  * launch by executable path. With no browser found the `chrome` channel reports the error.
+ * ego lite gets `--skip-onboarding`: every fresh account profile otherwise opens its
+ * "welcome to ego lite" window over the sign-in page (it ignores `--no-first-run`).
  * @param {{ headless?: boolean, browser?: import("./browser.mjs").MuseBrowser | null }} [opts]
  */
 export function launchOptions({ headless = true, browser = findBrowser() } = {}) {
   const common = { headless, locale: "en-US", args: ["--lang=en-US"] };
   if (!browser || browser.name === "chrome") return { channel: "chrome", ...common };
-  return { executablePath: browser.path, ...common };
+  const args = browser.name === "ego-lite" ? [...common.args, "--skip-onboarding"] : common.args;
+  return { executablePath: browser.path, ...common, args };
 }
 
 function sleep(ms) {

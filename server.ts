@@ -67,6 +67,7 @@ const hostStatus = z.object({
   platform: z.string(),
   chromeFound: z.boolean(),
   chromePath: z.string().nullable(),
+  browserName: z.string().nullable().optional(),
   bridgeFound: z.boolean(),
   bridgeVersion: z.string().nullable(),
   agentFound: z.boolean(),
