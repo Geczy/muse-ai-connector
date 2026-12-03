@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-muse",
-  "version": "0.3.31",
+  "version": "0.3.32",
   "description": "Muse as a BB provider: drive the Muse web app from a persistent Chrome profile.",
   "license": "Apache-2.0",
   "author": "Kirill Vechkasov",
