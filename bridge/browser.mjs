@@ -9,7 +9,8 @@ const CHROME_PATHS = [
   "/usr/bin/google-chrome-stable",
   "/usr/bin/google-chrome",
 ];
-const EGO_LITE_BINARY = path.join("ego lite.app", "Contents", "MacOS", "ego lite");
+// A macOS app bundle path: always POSIX separators, whatever OS evaluates it.
+const EGO_LITE_BINARY = "ego lite.app/Contents/MacOS/ego lite";
 
 /** @typedef {{ name: "custom" | "chrome" | "ego-lite", path: string }} MuseBrowser */
 
@@ -24,8 +25,8 @@ export function findBrowser({ env = process.env, home = os.homedir(), exists = f
   if (override) return exists(override) ? { name: "custom", path: override } : null;
   const chrome = CHROME_PATHS.find((p) => exists(p));
   if (chrome) return { name: "chrome", path: chrome };
-  const ego = [path.join("/Applications", EGO_LITE_BINARY), path.join(home, "Applications", EGO_LITE_BINARY)].find((p) =>
-    exists(p),
+  const ego = [path.posix.join("/Applications", EGO_LITE_BINARY), path.posix.join(home, "Applications", EGO_LITE_BINARY)].find(
+    (p) => exists(p),
   );
   return ego ? { name: "ego-lite", path: ego } : null;
 }
