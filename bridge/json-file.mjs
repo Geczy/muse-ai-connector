@@ -114,13 +114,14 @@ function staleLock(lockFile) {
   let lock;
   try {
     lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
-  } catch {
-    // Unreadable content: a fresh file may be mid-creation, only an old
-    // corrupt lock is stale.
+  } catch (err) {
+    // The owner can release between the failed link and this read. A missing
+    // lock is not stale: unlinking now could remove the next owner's lock.
+    if (!(err instanceof SyntaxError)) return false;
     try {
       return Date.now() - fs.statSync(lockFile).mtimeMs > LOCK_STALE_MS;
     } catch {
-      return true;
+      return false;
     }
   }
   if (!pidAlive(lock?.pid)) return true;
